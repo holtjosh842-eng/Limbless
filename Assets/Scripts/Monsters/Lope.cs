@@ -6,15 +6,11 @@ using UnityEngine.XR;
 /// <summary>
 /// Lope, the fast hunter. Slap the floor with one hand then the other in a steady rhythm and every clean beat makes it
 /// faster. A broken rhythm or a sharp corner costs speed. Hold both grips, pull both hands back, then throw them
-/// forward to pounce. A (or M on a keyboard) switches between player and monster while testing.
+/// forward to pounce.
 /// </summary>
 [DefaultExecutionOrder(110)]
-public class Lope : MonoBehaviour
+public class Lope : Monster
 {
-    public ArmLocomotion body;
-    public LopeLook look;
-    public TextMesh sign;
-
     [Header("Gallop")]
     public int maxBeats = 8;
     public float topStride = 1.75f;
@@ -28,58 +24,37 @@ public class Lope : MonoBehaviour
     public float pounceLift = 3.6f;
     public float cooldown = 3f;
 
-    [Header("Arms")]
-    public float monsterArms = 1.35f;
-
-    public bool Active { get; private set; }
     public int Beats { get; private set; }
     public bool Charged { get; private set; }
-    public int Catches { get; private set; }
     public float Cooling { get; private set; }
 
-    float playerArms, sinceBeat, lastGap, charge, forgetCharge, thrust, reachWas, offLeft, offRight;
+    public override string Title => "LOPE";
+    public override string Help => "slap the floor in rhythm to speed up\ngrip both, pull back, throw forward to pounce";
+
+    float sinceBeat, lastGap, charge, forgetCharge, thrust, reachWas, offLeft, offRight;
     int lastHand;
     Vector3 beatPlace, beatHeading;
-    InputAction swap;
-    AudioSource voice;
     AudioClip thud, ready, leap;
 
-    void Awake()
+    protected override void Awake()
     {
-        swap = new InputAction("Change Body", InputActionType.Button, "<XRController>{RightHand}/{PrimaryButton}");
-        swap.AddBinding("<Keyboard>/m");
-        voice = gameObject.AddComponent<AudioSource>();
-        voice.spatialBlend = 0f;
-        voice.playOnAwake = false;
+        base.Awake();
         thud = Synth.Make("Thud", 0.16f, t => Mathf.Sin(2f * Mathf.PI * (52f * t + 2.2f * (1f - Mathf.Exp(-t * 40f)))) * Mathf.Exp(-t * 26f));
         ready = Synth.Make("Ready", 0.25f, t => Mathf.Sin(2f * Mathf.PI * (180f + 500f * t) * t) * 0.35f * Mathf.Exp(-t * 8f));
         leap = Synth.Make("Leap", 0.5f, t => (Mathf.PerlinNoise(t * 900f, 0f) - 0.5f) * 1.2f * Mathf.Sin(Mathf.PI * t / 0.5f));
     }
 
-    void OnEnable() => swap?.Enable();
-    void OnDisable() => swap?.Disable();
-    void Start() => WriteSign();
-
     void Update()
     {
-        if (swap.WasPressedThisFrame()) SetActive(!Active);
         Tick(Time.deltaTime);
         if (Active && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame && Cooling <= 0f) Pounce();
     }
 
-    public void SetActive(bool on)
+    protected override void Changed(bool on)
     {
-        if (on == Active) return;
-        Active = on;
-        if (on) { playerArms = body.armScale; body.armScale = monsterArms; }
-        else body.armScale = playerArms;
         Lose(0);
         Charged = false;
         charge = Cooling = 0f;
-        if (look) look.gameObject.SetActive(on);
-        body.left.visual.GetComponent<Renderer>().enabled = !on;
-        body.right.visual.GetComponent<Renderer>().enabled = !on;
-        WriteSign();
     }
 
     /// <summary>One frame of monster rules, after the body has moved. Public for tests.</summary>
@@ -198,34 +173,6 @@ public class Lope : MonoBehaviour
         Buzz(XRNode.RightHand, 0.9f, 0.2f);
     }
 
-    public void Caught()
-    {
-        Catches++;
-        Buzz(XRNode.LeftHand, 1f, 0.15f);
-        Buzz(XRNode.RightHand, 1f, 0.15f);
-        WriteSign();
-    }
-
-    void WriteSign()
-    {
-        if (!sign) return;
-        sign.text = Active ? "LOPE   caught: " + Catches + "\nslap the floor in rhythm to speed up\ngrip both, pull back, throw forward to pounce"
-                           : "press A to become LOPE";
-    }
-
-    void Play(AudioClip clip, float volume, float pitch)
-    {
-        if (!voice || !clip) return;
-        voice.pitch = pitch;
-        voice.PlayOneShot(clip, volume);
-    }
-
-    static void Buzz(XRNode node, float strength, float seconds)
-    {
-        if (!Application.isPlaying) return;
-        var device = InputDevices.GetDeviceAtXRNode(node);
-        if (device.isValid) device.SendHapticImpulse(0, Mathf.Clamp01(strength), seconds);
-    }
 }
 
 /// <summary>Makes placeholder sounds from maths, so the prototype needs no sound files.</summary>

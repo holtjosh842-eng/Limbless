@@ -48,10 +48,16 @@ public class ArmLocomotion : MonoBehaviour
     /// <summary>Stretches each push along the floor. 1 is normal. Monsters use it to build up speed.</summary>
     [NonSerialized] public float stride = 1f;
 
+    /// <summary>Lets the grip button hold on to every surface, not only climbing holds.</summary>
+    [NonSerialized] public bool gripAnything;
+
     public Vector3 Velocity { get; private set; }
     public bool Grounded { get; private set; }
 
+    [Tooltip("How close a sticky palm has to be to catch a surface.")] public float stickyReach = 0.05f;
+
     const float Skin = 0.005f;
+    readonly Collider[] close = new Collider[8];
     readonly Vector3[] moves = new Vector3[32];
     readonly float[] times = new float[32];
     int sample;
@@ -86,9 +92,9 @@ public class ArmLocomotion : MonoBehaviour
         {
             move = holdL && holdR ? (pushL + pushR) * 0.5f : pushL + pushR;
             bool onFloor = (!holdL || left.normal.y > 0.6f) && (!holdR || right.normal.y > 0.6f);
-            if (stride > 1f && onFloor)
+            if (stride != 1f && onFloor)
             {
-                // The body goes further than the hand pushed, so the hand skims along the floor by the difference.
+                // The body goes further (or less far) than the hand pushed, so the hand skims along the floor by the difference.
                 Vector3 extra = new Vector3(move.x, 0f, move.z) * (stride - 1f);
                 move += extra;
                 if (holdL) left.position = SweepHand(left.position, extra, out _, out _);
@@ -200,7 +206,7 @@ public class ArmLocomotion : MonoBehaviour
         {
             float away = Vector3.Dot(delta, hand.normal);
             float along = (delta - hand.normal * away).magnitude;
-            bool climbing = hand.gripHeld && hand.surface && hand.surface.grabbable;
+            bool climbing = hand.gripHeld && (gripAnything || (hand.surface && hand.surface.grabbable));
             if (climbing || away <= along * holdAngle + 0.0005f)
             {
                 holding = true;
@@ -216,7 +222,11 @@ public class ArmLocomotion : MonoBehaviour
 
         Vector3 end = SweepHand(hand.position, delta, out bool hit, out RaycastHit info);
         hand.position = end;
-        if (!hit) return Vector3.zero;
+        if (!hit)
+        {
+            holding = gripAnything && hand.gripHeld && Near(hand);
+            return Vector3.zero;
+        }
 
         holding = true;
         hand.normal = info.normal;
@@ -224,8 +234,25 @@ public class ArmLocomotion : MonoBehaviour
         return end - target;
     }
 
+    /// <summary>Sticky palms: a gripping hand catches a surface it is almost touching.</summary>
+    bool Near(Hand hand)
+    {
+        int count = Physics.OverlapSphereNonAlloc(hand.position, handRadius + stickyReach, close, world, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < count; i++)
+        {
+            // ClosestPoint can't be used on detailed meshes.
+            if (close[i] is MeshCollider mesh && !mesh.convex) continue;
+            Vector3 out_ = hand.position - close[i].ClosestPoint(hand.position);
+            if (out_.sqrMagnitude < 1e-8f) continue;
+            hand.normal = out_.normalized;
+            hand.surface = close[i].GetComponentInParent<MoveSurface>();
+            return true;
+        }
+        return false;
+    }
+
     bool StillThere(Hand hand) =>
-        Physics.Raycast(hand.position, -hand.normal, handRadius + 0.05f, world, QueryTriggerInteraction.Ignore);
+        Physics.Raycast(hand.position, -hand.normal, handRadius + stickyReach + 0.02f, world, QueryTriggerInteraction.Ignore);
 
     /// <summary>After the body has moved, puts free hands back on the real hand.</summary>
     void Settle(Hand hand, bool holding)

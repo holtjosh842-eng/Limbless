@@ -1,15 +1,16 @@
 using UnityEngine;
 
-/// <summary>A practice survivor. Strolls about, runs from Lope, and drops through the floor with a silly noise when caught.</summary>
+/// <summary>A practice survivor. Strolls about, runs from the monster, trips when tired, and drops through the floor with a silly noise when caught.</summary>
 public class Runner : MonoBehaviour
 {
-    public Lope lope;
+    public MonsterPicker picker;
     public Material suit, skin, glove;
-    public float strollSpeed = 1.4f, runSpeed = 4.8f, scareDistance = 8f, catchDistance = 0.75f;
+    public float strollSpeed = 1.4f, runSpeed = 4.1f, scareDistance = 7f, catchDistance = 0.95f;
+    [Tooltip("Seconds of running before it trips, and how long the trip slows it.")] public float stamina = 3.5f, trip = 1.1f;
     public float roomHalf = 18.5f;
 
     Vector3 heading = Vector3.forward;
-    float think, step, falling = -1f;
+    float think, step, falling = -1f, tired, tripping;
     AudioSource voice;
     AudioClip whistle;
     Transform footL, footR, handL, handR;
@@ -45,10 +46,15 @@ public class Runner : MonoBehaviour
         float dt = Time.deltaTime;
         if (falling >= 0f) { Fall(dt); return; }
 
-        Vector3 away = transform.position - lope.body.head.position;
+        Vector3 away = transform.position - picker.body.head.position;
         float height = Mathf.Abs(away.y + 0.8f);
         away.y = 0f;
-        bool scared = lope.Active && away.magnitude < scareDistance;
+        Monster monster = picker.Current;
+        bool scared = monster && !monster.Unseen && away.magnitude < scareDistance;
+
+        tripping -= dt;
+        tired = scared ? tired + dt : Mathf.Max(0f, tired - dt);
+        if (tired > stamina) { tired = 0f; tripping = trip; }
 
         think -= dt;
         if (think <= 0f)
@@ -57,11 +63,11 @@ public class Runner : MonoBehaviour
             heading = Choose(scared ? away.normalized : Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * heading, scared);
         }
 
-        float speed = scared ? runSpeed : strollSpeed;
+        float speed = scared ? tripping > 0f ? runSpeed * 0.35f : runSpeed : strollSpeed;
         if (!Physics.SphereCast(transform.position + Vector3.up * 0.7f, 0.3f, heading, out _, speed * dt + 0.15f, 1, QueryTriggerInteraction.Ignore))
             transform.position += heading * (speed * dt);
         else think = 0f;
-        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(heading), dt * 10f);
+        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(heading) * Quaternion.Euler(tripping > 0f ? 40f : 0f, 0f, 0f), dt * 10f);
 
         step += dt * speed * 3.2f;
         float swing = Mathf.Sin(step) * (scared ? 0.26f : 0.13f);
@@ -72,13 +78,13 @@ public class Runner : MonoBehaviour
         handL.localPosition = new Vector3(-0.36f, arms, -swing);
         handR.localPosition = new Vector3(0.36f, arms, swing);
 
-        if (lope.Active && ((away.magnitude < catchDistance && height < 1.2f) || Touched(lope.body.left) || Touched(lope.body.right))) Catch();
+        if (monster && ((away.magnitude < catchDistance + monster.ExtraReach && height < 1.2f) || Touched(picker.body.left) || Touched(picker.body.right))) Catch();
     }
 
     bool Touched(ArmLocomotion.Hand hand)
     {
         Vector3 gap = hand.position - transform.position;
-        return gap.y > -0.2f && gap.y < 1.7f && new Vector2(gap.x, gap.z).magnitude < 0.45f;
+        return gap.y > -0.2f && gap.y < 1.7f && new Vector2(gap.x, gap.z).magnitude < 0.6f;
     }
 
     // Looks around in a circle and takes the clearest way that also leads where it wants to go.
@@ -99,7 +105,7 @@ public class Runner : MonoBehaviour
     void Catch()
     {
         falling = 0f;
-        lope.Caught();
+        picker.Caught();
         voice.PlayOneShot(whistle);
     }
 
@@ -113,7 +119,7 @@ public class Runner : MonoBehaviour
         {
             var spot = new Vector3(Random.Range(-roomHalf, roomHalf), 0f, Random.Range(-roomHalf, roomHalf));
             if (Physics.CheckSphere(spot + Vector3.up * 0.8f, 0.6f, 1, QueryTriggerInteraction.Ignore)) continue;
-            if (i < 25 && (spot - lope.body.head.position).magnitude < 9f) continue;
+            if (i < 25 && (spot - picker.body.head.position).magnitude < 9f) continue;
             transform.position = spot;
             falling = -1f;
             return;

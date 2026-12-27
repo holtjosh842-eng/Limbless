@@ -1,0 +1,55 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.XR;
+
+/// <summary>For testing: A (or M on a keyboard) goes from player to each monster and back. Also keeps the catch count.</summary>
+[DefaultExecutionOrder(105)]
+public class MonsterPicker : MonoBehaviour
+{
+    public ArmLocomotion body;
+    public Monster[] monsters;
+    public TextMesh sign;
+
+    public Monster Current { get; private set; }
+    public int Catches { get; private set; }
+
+    InputAction next;
+
+    void Awake()
+    {
+        next = new InputAction("Change Body", InputActionType.Button, "<XRController>{RightHand}/{PrimaryButton}");
+        next.AddBinding("<Keyboard>/m");
+    }
+
+    void OnEnable() => next?.Enable();
+    void OnDisable() => next?.Disable();
+    void Start() => WriteSign();
+
+    void Update()
+    {
+        if (next.WasPressedThisFrame()) Pick(System.Array.IndexOf(monsters, Current) + 1);
+    }
+
+    /// <summary>Becomes a monster by number. Anything past the end is the player.</summary>
+    public void Pick(int index)
+    {
+        if (Current) Current.SetActive(false);
+        Current = index >= 0 && index < monsters.Length ? monsters[index] : null;
+        if (Current) Current.SetActive(true);
+        WriteSign();
+    }
+
+    public void Caught()
+    {
+        Catches++;
+        Monster.Buzz(XRNode.LeftHand, 1f, 0.15f);
+        Monster.Buzz(XRNode.RightHand, 1f, 0.15f);
+        WriteSign();
+    }
+
+    void WriteSign()
+    {
+        if (!sign) return;
+        sign.text = Current ? Current.Title + "   caught: " + Catches + "\n" + Current.Help : "PLAYER\npress A to become a monster";
+    }
+}

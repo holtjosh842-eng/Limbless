@@ -73,6 +73,13 @@ public static class GymBuilder
         Box("Tunnel R", new Vector3(-15.6f, 0.6f, 12), new Vector3(0.3f, 1.2f, 8), wall);
         Box("Tunnel Top", new Vector3(-16.5f, 1.35f, 12), new Vector3(2.1f, 0.3f, 8), wall);
 
+        // A low ceiling and beams for Gutter to hang from
+        Box("Low Ceiling", new Vector3(14, 3.4f, 11), new Vector3(12.5f, 0.4f, 16), wall);
+        for (int i = 0; i < 4; i++)
+            Box("Post", new Vector3(i % 2 == 0 ? 9.5f : 16.5f, 1.6f, i < 2 ? 5 : 16.5f), new Vector3(0.4f, 3.2f, 0.4f), block);
+        Box("Beam 1", new Vector3(-2, 3.4f, 6), new Vector3(20, 0.4f, 0.8f), block);
+        Box("Beam 2", new Vector3(-2, 3.4f, -1), new Vector3(0.8f, 0.4f, 13.2f), block);
+
         var sun = new GameObject("Light").AddComponent<Light>();
         sun.type = LightType.Directional;
         sun.intensity = 1.1f;
@@ -124,15 +131,27 @@ public static class GymBuilder
 
         var lope = rig.AddComponent<Lope>();
         lope.body = body;
-        lope.look = Look("Lope Body", rig.transform, body.head, body.left.visual, body.right.visual, wire, eye, true);
+        lope.arms = 1.35f;
+        lope.look = Look<LopeLook>("Lope Body", rig.transform, body.head, body.left.visual, body.right.visual, wire, eye, true);
+        var gutter = rig.AddComponent<Gutter>();
+        gutter.body = body;
+        gutter.arms = 1.5f;
+        gutter.look = Look<GutterLook>("Gutter Body", rig.transform, body.head, body.left.visual, body.right.visual, wire, eye, true);
+        var picker = rig.AddComponent<MonsterPicker>();
+        picker.body = body;
+        picker.monsters = new Monster[] { lope, gutter };
 
         var twin = new GameObject("Reflection").AddComponent<MirrorTwin>();
-        twin.lope = lope;
+        twin.picker = picker;
         twin.mirrorZ = -20f;
         twin.head = Child(twin.transform, "Head");
         twin.left = Child(twin.transform, "Left");
         twin.right = Child(twin.transform, "Right");
-        twin.look = Look("Lope Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false);
+        twin.looks = new RodBody[]
+        {
+            Look<LopeLook>("Lope Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false),
+            Look<GutterLook>("Gutter Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false)
+        };
 
         var sign = new GameObject("Sign").AddComponent<TextMesh>();
         sign.transform.position = new Vector3(0, 7.6f, 19.9f);
@@ -142,22 +161,22 @@ public static class GymBuilder
         sign.alignment = TextAlignment.Center;
         sign.fontSize = 90;
         sign.characterSize = 0.09f;
-        lope.sign = sign;
+        picker.sign = sign;
 
         for (int i = 0; i < 3; i++)
         {
             var runner = new GameObject("Runner").AddComponent<Runner>();
             runner.transform.position = new Vector3(-5 + i * 5, 0, 5);
-            runner.lope = lope;
+            runner.picker = picker;
             runner.suit = suit;
             runner.skin = skin;
             runner.glove = glove;
         }
     }
 
-    static LopeLook Look(string name, Transform parent, Transform head, Transform left, Transform right, Material wire, Material eye, bool own)
+    static T Look<T>(string name, Transform parent, Transform head, Transform left, Transform right, Material wire, Material eye, bool own) where T : RodBody
     {
-        var look = new GameObject(name).AddComponent<LopeLook>();
+        var look = new GameObject(name).AddComponent<T>();
         look.transform.SetParent(parent, false);
         look.head = head;
         look.left = left;

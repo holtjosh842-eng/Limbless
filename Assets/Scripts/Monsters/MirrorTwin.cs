@@ -1,11 +1,11 @@
 using UnityEngine;
 
-/// <summary>A cheap mirror: a second Lope stands behind a window and copies the player backwards. Real mirrors are slow on Quest.</summary>
+/// <summary>A cheap mirror: a second monster stands behind a window and copies the player backwards. Real mirrors are slow on Quest.</summary>
 [DefaultExecutionOrder(115)]
 public class MirrorTwin : MonoBehaviour
 {
-    public Lope lope;
-    public LopeLook look;
+    public MonsterPicker picker;
+    [Tooltip("One per monster, in the picker's order.")] public RodBody[] looks;
     public Transform head, left, right;
     public float mirrorZ;
     public float showWithin = 9f;
@@ -14,12 +14,19 @@ public class MirrorTwin : MonoBehaviour
 
     public void Copy()
     {
-        bool show = lope.Active && Mathf.Abs(lope.body.head.position.z - mirrorZ) < showWithin;
-        if (look.gameObject.activeSelf != show) look.gameObject.SetActive(show);
-        if (!show) return;
-        Flip(lope.body.head, head);
-        Flip(lope.body.left.visual, left);
-        Flip(lope.body.right.visual, right);
+        ArmLocomotion body = picker.body;
+        bool near = Mathf.Abs(body.head.position.z - mirrorZ) < showWithin;
+        for (int i = 0; i < looks.Length; i++)
+        {
+            bool show = near && picker.monsters[i] == picker.Current;
+            if (looks[i].gameObject.activeSelf != show) looks[i].gameObject.SetActive(show);
+            Vector3 surface = picker.monsters[i].look.surface;
+            looks[i].surface = new Vector3(surface.x, surface.y, -surface.z);
+        }
+        if (!near || !picker.Current) return;
+        Flip(body.head, head);
+        Flip(body.left.visual, left);
+        Flip(body.right.visual, right);
     }
 
     void Flip(Transform from, Transform to)
