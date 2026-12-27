@@ -29,7 +29,8 @@ public class ArmLocomotion : MonoBehaviour
 
     [Header("Arms")]
     public float handRadius = 0.06f;
-    public float maxArmLength = 1.2f;
+    [Tooltip("How much longer the arms are than the player's own. Also makes each push carry you further.")] public float armScale = 1.15f;
+    public float maxArmLength = 1.4f;
     [Tooltip("How much a hand may lift while dragging and still hold. Higher is stickier.")] public float holdAngle = 0.12f;
 
     [Header("Body")]
@@ -39,8 +40,8 @@ public class ArmLocomotion : MonoBehaviour
 
     [Header("Jumping")]
     public float gravity = 9.81f;
-    public float jumpMultiplier = 1.15f;
-    public float maxJumpSpeed = 7f;
+    public float jumpMultiplier = 1.4f;
+    public float maxJumpSpeed = 9f;
     [Tooltip("Seconds of movement averaged when you let go.")] public float throwWindow = 0.08f;
     public float groundFriction = 5f;
 
@@ -154,7 +155,7 @@ public class ArmLocomotion : MonoBehaviour
 
     Vector3 Target(Hand hand)
     {
-        Vector3 fromHead = hand.tracked.position - head.position;
+        Vector3 fromHead = (hand.tracked.position - head.position) * armScale;
         return head.position + Vector3.ClampMagnitude(fromHead, maxArmLength);
     }
 
