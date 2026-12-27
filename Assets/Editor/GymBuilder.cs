@@ -1,0 +1,149 @@
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+/// <summary>Builds the movement test room. Running it again rebuilds the room from scratch.</summary>
+public static class GymBuilder
+{
+    const string ScenePath = "Assets/Scenes/Gym.unity";
+    const string MaterialFolder = "Assets/Materials/Gym";
+    static Transform room;
+
+    [MenuItem("VR Game/Rebuild Movement Gym")]
+    public static void Build()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        BuildNow();
+    }
+
+    public static void BuildNow()
+    {
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        if (!AssetDatabase.IsValidFolder("Assets/Materials")) AssetDatabase.CreateFolder("Assets", "Materials");
+        if (!AssetDatabase.IsValidFolder(MaterialFolder)) AssetDatabase.CreateFolder("Assets/Materials", "Gym");
+
+        Material floor = Mat("Floor", new Color(0.36f, 0.38f, 0.42f)), wall = Mat("Wall", new Color(0.52f, 0.52f, 0.55f)),
+            block = Mat("Block", new Color(0.80f, 0.55f, 0.30f)), hold = Mat("Hold", new Color(0.95f, 0.80f, 0.25f)),
+            wet = Mat("Wet", new Color(0.25f, 0.55f, 0.75f)), bounce = Mat("Bounce", new Color(0.70f, 0.35f, 0.65f)),
+            glove = Mat("Glove", new Color(0.90f, 0.45f, 0.20f));
+
+        room = new GameObject("Room").transform;
+        Box("Floor", new Vector3(0, -0.5f, 0), new Vector3(40, 1, 40), floor);
+        Box("Wall N", new Vector3(0, 4, 20.5f), new Vector3(42, 10, 1), wall);
+        Box("Wall S", new Vector3(0, 4, -20.5f), new Vector3(42, 10, 1), wall);
+        Box("Wall E", new Vector3(20.5f, 4, 0), new Vector3(1, 10, 42), wall);
+        Box("Wall W", new Vector3(-20.5f, 4, 0), new Vector3(1, 10, 42), wall);
+
+        // Steps, each a bit higher, for jumping
+        for (int i = 0; i < 6; i++)
+        {
+            float h = 0.4f + i * 0.4f;
+            Box("Step " + (i + 1), new Vector3(-12, h / 2, -8 + i * 3.2f), new Vector3(3, h, 2), block);
+        }
+
+        // Two walls close together: push off both sides to climb
+        Box("Chimney L", new Vector3(5.4f, 3, 12), new Vector3(0.4f, 6, 4), wall);
+        Box("Chimney R", new Vector3(6.9f, 3, 12), new Vector3(0.4f, 6, 4), wall);
+        Box("Chimney Top", new Vector3(9, 5.8f, 12), new Vector3(3.8f, 0.4f, 4), block);
+
+        // Climbing wall with holds you grip
+        Box("Climb Wall", new Vector3(-2, 3, 18), new Vector3(7, 6, 1), wall);
+        for (int y = 0; y < 7; y++)
+            for (int x = 0; x < 4; x++)
+            {
+                var g = Box("Hold", new Vector3(-4.4f + x * 1.5f + (y % 2) * 0.5f, 0.8f + y * 0.75f, 17.42f), new Vector3(0.28f, 0.14f, 0.2f), hold);
+                g.AddComponent<MoveSurface>().grabbable = true;
+            }
+
+        // Wet slope and bouncy pads
+        var ramp = Box("Wet Ramp", new Vector3(12, 1.4f, -4), new Vector3(4, 0.4f, 10), wet);
+        ramp.transform.rotation = Quaternion.Euler(-18, 0, 0);
+        ramp.AddComponent<MoveSurface>().slip = 0.7f;
+        for (int i = 0; i < 3; i++)
+            Box("Bounce Pad", new Vector3(4 + i * 3.5f, 0.1f, -14), new Vector3(1.8f, 0.2f, 1.8f), bounce).AddComponent<MoveSurface>().jump = 1.5f;
+
+        // Pillars to swing between, and a low tunnel
+        for (int i = 0; i < 5; i++)
+            Box("Pillar", new Vector3(-6 + (i % 2) * 2.2f, 2, -4 - i * 2.4f), new Vector3(0.5f, 4, 0.5f), block);
+        Box("Tunnel L", new Vector3(-17.4f, 0.6f, 12), new Vector3(0.3f, 1.2f, 8), wall);
+        Box("Tunnel R", new Vector3(-15.6f, 0.6f, 12), new Vector3(0.3f, 1.2f, 8), wall);
+        Box("Tunnel Top", new Vector3(-16.5f, 1.35f, 12), new Vector3(2.1f, 0.3f, 8), wall);
+
+        var sun = new GameObject("Light").AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.intensity = 1.1f;
+        sun.shadows = LightShadows.Soft;
+        sun.transform.rotation = Quaternion.Euler(52, -35, 0);
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.ambientLight = new Color(0.42f, 0.44f, 0.50f);
+
+        Player(glove);
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        AssetDatabase.SaveAssets();
+    }
+
+    static void Player(Material glove)
+    {
+        var rig = new GameObject("Player");
+        rig.transform.position = new Vector3(0, 1.2f, -6);
+        var head = new GameObject("Head").transform;
+        head.SetParent(rig.transform, false);
+        head.tag = "MainCamera";
+        var cam = head.gameObject.AddComponent<Camera>();
+        cam.nearClipPlane = 0.05f;
+        cam.farClipPlane = 200f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.10f, 0.11f, 0.14f);
+        head.gameObject.AddComponent<AudioListener>();
+
+        var body = rig.AddComponent<ArmLocomotion>();
+        body.head = head;
+        Hand(body.left, "Left", -0.25f, rig.transform, glove);
+        Hand(body.right, "Right", 0.25f, rig.transform, glove);
+        rig.AddComponent<HeadsetInput>().body = body;
+        rig.AddComponent<DesktopArms>().body = body;
+    }
+
+    static void Hand(ArmLocomotion.Hand hand, string side, float x, Transform rig, Material glove)
+    {
+        hand.tracked = new GameObject(side + " Controller").transform;
+        hand.tracked.SetParent(rig, false);
+        hand.tracked.localPosition = new Vector3(x, -0.3f, 0.25f);
+        var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        ball.name = side + " Glove";
+        Object.DestroyImmediate(ball.GetComponent<Collider>());
+        ball.transform.SetParent(rig, false);
+        ball.transform.localScale = Vector3.one * 0.12f;
+        ball.transform.position = hand.tracked.position;
+        ball.GetComponent<Renderer>().sharedMaterial = glove;
+        hand.visual = ball.transform;
+    }
+
+    static GameObject Box(string name, Vector3 at, Vector3 size, Material material)
+    {
+        var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        box.name = name;
+        box.transform.SetParent(room, false);
+        box.transform.position = at;
+        box.transform.localScale = size;
+        box.GetComponent<Renderer>().sharedMaterial = material;
+        box.isStatic = true;
+        return box;
+    }
+
+    static Material Mat(string name, Color color)
+    {
+        string path = MaterialFolder + "/" + name + ".mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            AssetDatabase.CreateAsset(material, path);
+        }
+        material.SetColor("_BaseColor", color);
+        material.SetFloat("_Smoothness", 0.15f);
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+}

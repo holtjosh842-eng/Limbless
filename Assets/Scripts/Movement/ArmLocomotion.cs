@@ -1,0 +1,259 @@
+using System;
+using UnityEngine;
+
+/// <summary>
+/// Moves the player with their arms. A hand that touches something stays where it is and the body moves instead.
+/// Letting go while moving fast throws you. Goes on the rig root; head and hands are children posed by the headset
+/// (or by <see cref="DesktopArms"/>). Uses its own sweeps instead of a Rigidbody, so it runs once per rendered frame
+/// and doesn't judder in the headset.
+/// </summary>
+[DefaultExecutionOrder(100)]
+public class ArmLocomotion : MonoBehaviour
+{
+    [Serializable]
+    public class Hand
+    {
+        [Tooltip("Where the real hand is (posed by the controller).")] public Transform tracked;
+        [Tooltip("The hand players see. Stops at surfaces.")] public Transform visual;
+        [NonSerialized] public bool gripHeld;
+        [NonSerialized] public bool touching;
+        [NonSerialized] public Vector3 position;
+        [NonSerialized] public Vector3 normal;
+        [NonSerialized] public MoveSurface surface;
+    }
+
+    public Transform head;
+    public Hand left = new Hand();
+    public Hand right = new Hand();
+    public LayerMask world = 1;
+
+    [Header("Arms")]
+    public float handRadius = 0.06f;
+    public float maxArmLength = 1.2f;
+    [Tooltip("How much a hand may lift while dragging and still hold. Higher is stickier.")] public float holdAngle = 0.12f;
+
+    [Header("Body")]
+    public float bodyRadius = 0.18f;
+    [Tooltip("From the eyes to the bottom of the body. Shorter than a real person, so the hands can reach the floor.")]
+    public float bodyLength = 0.5f;
+
+    [Header("Jumping")]
+    public float gravity = 9.81f;
+    public float jumpMultiplier = 1.15f;
+    public float maxJumpSpeed = 7f;
+    [Tooltip("Seconds of movement averaged when you let go.")] public float throwWindow = 0.08f;
+    public float groundFriction = 5f;
+
+    public Vector3 Velocity { get; private set; }
+    public bool Grounded { get; private set; }
+
+    const float Skin = 0.005f;
+    readonly Vector3[] moves = new Vector3[32];
+    readonly float[] times = new float[32];
+    int sample;
+    bool started, wasTouching;
+    Vector3 lastHead;
+    float surfaceJump = 1f;
+
+    void OnEnable() => started = false;
+
+    void Update() => Step(Time.deltaTime);
+
+    /// <summary>One frame of movement. Public so tests can run it without a headset.</summary>
+    public void Step(float dt)
+    {
+        if (dt <= 0f || head == null || left.tracked == null || right.tracked == null) return;
+        dt = Mathf.Min(dt, 0.05f);
+        if (!started) Restart();
+
+        Vector3 pushL = Reach(left, out bool holdL);
+        Vector3 pushR = Reach(right, out bool holdR);
+        bool touching = holdL || holdR;
+
+        Vector3 move;
+        if (touching)
+        {
+            move = holdL && holdR ? (pushL + pushR) * 0.5f : pushL + pushR;
+            surfaceJump = Mathf.Max(holdL && left.surface ? left.surface.jump : holdL ? 1f : 0f,
+                                    holdR && right.surface ? right.surface.jump : holdR ? 1f : 0f);
+        }
+        else
+        {
+            if (wasTouching) Velocity = Vector3.ClampMagnitude(AverageVelocity() * (jumpMultiplier * surfaceJump), maxJumpSpeed);
+            Velocity += Vector3.down * (gravity * dt);
+            move = Velocity * dt;
+        }
+
+        // The head may also have moved because the player leaned. Sweep the whole change, so walls stop both.
+        Vector3 headNow = head.position;
+        Vector3 before = transform.position;
+        Vector3 newHead = SweepBody(lastHead, headNow + move - lastHead);
+        transform.position += newHead - headNow;
+        lastHead = newHead;
+
+        // Remember how far the body really went, for the throw when the hands let go.
+        sample = (sample + 1) % moves.Length;
+        moves[sample] = touching ? transform.position - before : Vector3.zero;
+        times[sample] = touching ? dt : 0f;
+
+        if (touching) Velocity = Vector3.zero;
+        else if (Grounded)
+        {
+            float keep = Mathf.Exp(-groundFriction * dt);
+            Velocity = new Vector3(Velocity.x * keep, Velocity.y, Velocity.z * keep);
+        }
+        wasTouching = touching;
+
+        Settle(left, holdL);
+        Settle(right, holdR);
+    }
+
+    /// <summary>Turns the player around their own head.</summary>
+    public void Turn(float degrees)
+    {
+        if (!started) Restart();
+        Vector3 pivot = head.position;
+        transform.RotateAround(pivot, Vector3.up, degrees);
+        Quaternion turn = Quaternion.AngleAxis(degrees, Vector3.up);
+        Velocity = turn * Velocity;
+        for (int i = 0; i < moves.Length; i++) moves[i] = turn * moves[i];
+        lastHead = head.position;
+        Restart(left);
+        Restart(right);
+    }
+
+    /// <summary>Puts the player's head at a point and stops all movement.</summary>
+    public void Teleport(Vector3 headPosition)
+    {
+        transform.position += headPosition - head.position;
+        Restart();
+    }
+
+    void Restart()
+    {
+        started = true;
+        wasTouching = false;
+        Velocity = Vector3.zero;
+        Array.Clear(times, 0, times.Length);
+        lastHead = head.position;
+        Restart(left);
+        Restart(right);
+    }
+
+    void Restart(Hand hand)
+    {
+        hand.touching = false;
+        // Start at the head, which is never inside a wall, and reach out from there.
+        hand.position = SweepHand(head.position, Target(hand) - head.position, out _, out _);
+        if (hand.visual) hand.visual.position = hand.position;
+    }
+
+    Vector3 Target(Hand hand)
+    {
+        Vector3 fromHead = hand.tracked.position - head.position;
+        return head.position + Vector3.ClampMagnitude(fromHead, maxArmLength);
+    }
+
+    /// <summary>Works out whether a hand is holding on, and how far the body must move so the hand can stay put.</summary>
+    Vector3 Reach(Hand hand, out bool holding)
+    {
+        Vector3 target = Target(hand);
+        Vector3 delta = target - hand.position;
+        holding = false;
+
+        if (hand.touching && StillThere(hand))
+        {
+            float away = Vector3.Dot(delta, hand.normal);
+            float along = (delta - hand.normal * away).magnitude;
+            bool climbing = hand.gripHeld && hand.surface && hand.surface.grabbable;
+            if (climbing || away <= along * holdAngle + 0.0005f)
+            {
+                holding = true;
+                float slip = hand.surface && !climbing ? hand.surface.slip : 0f;
+                if (slip > 0f)
+                {
+                    Vector3 slide = Vector3.ProjectOnPlane(delta, hand.normal) * slip;
+                    hand.position = SweepHand(hand.position, slide, out _, out _);
+                }
+                return hand.position - target;
+            }
+        }
+
+        Vector3 end = SweepHand(hand.position, delta, out bool hit, out RaycastHit info);
+        hand.position = end;
+        if (!hit) return Vector3.zero;
+
+        holding = true;
+        hand.normal = info.normal;
+        hand.surface = info.collider.GetComponentInParent<MoveSurface>();
+        return end - target;
+    }
+
+    bool StillThere(Hand hand) =>
+        Physics.Raycast(hand.position, -hand.normal, handRadius + 0.05f, world, QueryTriggerInteraction.Ignore);
+
+    /// <summary>After the body has moved, puts free hands back on the real hand.</summary>
+    void Settle(Hand hand, bool holding)
+    {
+        hand.touching = holding;
+        Vector3 target = Target(hand);
+        if (!holding) hand.position = SweepHand(hand.position, target - hand.position, out _, out _);
+
+        // A hand left behind a corner lets go once it is too far away.
+        if ((hand.position - target).sqrMagnitude > 0.5f * 0.5f) Restart(hand);
+
+        if (hand.visual)
+        {
+            hand.visual.position = hand.position;
+            hand.visual.rotation = hand.tracked.rotation;
+        }
+    }
+
+    Vector3 SweepHand(Vector3 from, Vector3 delta, out bool hit, out RaycastHit info)
+    {
+        float distance = delta.magnitude;
+        info = default;
+        hit = distance > 1e-6f && Physics.SphereCast(from, handRadius, delta / distance, out info, distance + Skin, world, QueryTriggerInteraction.Ignore);
+        if (!hit) return from + delta;
+        return from + delta / distance * Mathf.Max(0f, info.distance - Skin);
+    }
+
+    /// <summary>Moves the body, sliding along anything it hits. Returns where the head ends up.</summary>
+    Vector3 SweepBody(Vector3 from, Vector3 delta)
+    {
+        Grounded = false;
+        Vector3 down = Vector3.down * Mathf.Max(0f, bodyLength - bodyRadius);
+        for (int i = 0; i < 4; i++)
+        {
+            float distance = delta.magnitude;
+            if (distance < 1e-6f) break;
+            Vector3 dir = delta / distance;
+            if (!Physics.CapsuleCast(from, from + down, bodyRadius, dir, out RaycastHit hit, distance + Skin, world, QueryTriggerInteraction.Ignore))
+                return from + delta;
+
+            float free = Mathf.Max(0f, hit.distance - Skin);
+            from += dir * free;
+            delta = Vector3.ProjectOnPlane(dir * (distance - free), hit.normal);
+            // Tiny push off the surface, so the next sweep doesn't start inside it.
+            from += hit.normal * 0.0005f;
+            if (hit.normal.y > 0.6f) Grounded = true;
+            float into = Vector3.Dot(Velocity, hit.normal);
+            if (into < 0f) Velocity -= hit.normal * into;
+        }
+        return from;
+    }
+
+    Vector3 AverageVelocity()
+    {
+        Vector3 total = Vector3.zero;
+        float time = 0f;
+        for (int i = 0; i < moves.Length && time < throwWindow; i++)
+        {
+            int k = (sample - i + moves.Length) % moves.Length;
+            if (times[k] <= 0f) break;
+            total += moves[k];
+            time += times[k];
+        }
+        return time > 0f ? total / time : Vector3.zero;
+    }
+}
