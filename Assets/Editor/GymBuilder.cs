@@ -29,7 +29,12 @@ public static class GymBuilder
         new GameObject("Room");
         Box("Floor", new Vector3(0, -0.5f, 0), new Vector3(40, 1, 40), floor);
         Box("Wall N", new Vector3(0, 4, 20.5f), new Vector3(42, 10, 1), wall);
-        Box("Wall S", new Vector3(0, 4, -20.5f), new Vector3(42, 10, 1), wall);
+        // The south wall has a window. Your reflection stands behind it.
+        Box("Wall S1", new Vector3(-11.5f, 4, -20.5f), new Vector3(19, 10, 1), wall);
+        Box("Wall S2", new Vector3(11.5f, 4, -20.5f), new Vector3(19, 10, 1), wall);
+        Box("Wall S3", new Vector3(0, 6, -20.5f), new Vector3(4, 6, 1), wall);
+        Object.DestroyImmediate(Box("Mirror Glass", new Vector3(0, 1.5f, -20.5f), new Vector3(4, 3, 1), wall).GetComponent<Renderer>());
+        Box("Mirror Floor", new Vector3(0, -0.5f, -31), new Vector3(24, 1, 20), floor);
         Box("Wall E", new Vector3(20.5f, 4, 0), new Vector3(1, 10, 42), wall);
         Box("Wall W", new Vector3(-20.5f, 4, 0), new Vector3(1, 10, 42), wall);
 
@@ -102,6 +107,73 @@ public static class GymBuilder
         Hand(body.right, "Right", 0.25f, rig.transform, glove);
         rig.AddComponent<HeadsetInput>().body = body;
         rig.AddComponent<DesktopArms>().body = body;
+        Monster(rig, body);
+    }
+
+    static void Monster(GameObject rig, ArmLocomotion body)
+    {
+        Material wire = Mat("Wire", new Color(0.07f, 0.07f, 0.09f)), eye = Mat("Eye", new Color(1f, 0.93f, 0.70f));
+        wire.SetTexture("_BaseMap", null);
+        eye.SetTexture("_BaseMap", null);
+        eye.EnableKeyword("_EMISSION");
+        eye.SetColor("_EmissionColor", new Color(1.6f, 1.4f, 0.9f));
+        Material suit = Mat("Suit", new Color(0.25f, 0.42f, 0.62f)), skin = Mat("Skin", new Color(0.86f, 0.68f, 0.52f));
+        suit.SetTexture("_BaseMap", null);
+        skin.SetTexture("_BaseMap", null);
+        Material glove = Mat("Glove", new Color(0.90f, 0.45f, 0.20f));
+
+        var lope = rig.AddComponent<Lope>();
+        lope.body = body;
+        lope.look = Look("Lope Body", rig.transform, body.head, body.left.visual, body.right.visual, wire, eye, true);
+
+        var twin = new GameObject("Reflection").AddComponent<MirrorTwin>();
+        twin.lope = lope;
+        twin.mirrorZ = -20f;
+        twin.head = Child(twin.transform, "Head");
+        twin.left = Child(twin.transform, "Left");
+        twin.right = Child(twin.transform, "Right");
+        twin.look = Look("Lope Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false);
+
+        var sign = new GameObject("Sign").AddComponent<TextMesh>();
+        sign.transform.position = new Vector3(0, 7.6f, 19.9f);
+        sign.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        sign.GetComponent<Renderer>().sharedMaterial = sign.font.material;
+        sign.anchor = TextAnchor.MiddleCenter;
+        sign.alignment = TextAlignment.Center;
+        sign.fontSize = 90;
+        sign.characterSize = 0.09f;
+        lope.sign = sign;
+
+        for (int i = 0; i < 3; i++)
+        {
+            var runner = new GameObject("Runner").AddComponent<Runner>();
+            runner.transform.position = new Vector3(-5 + i * 5, 0, 5);
+            runner.lope = lope;
+            runner.suit = suit;
+            runner.skin = skin;
+            runner.glove = glove;
+        }
+    }
+
+    static LopeLook Look(string name, Transform parent, Transform head, Transform left, Transform right, Material wire, Material eye, bool own)
+    {
+        var look = new GameObject(name).AddComponent<LopeLook>();
+        look.transform.SetParent(parent, false);
+        look.head = head;
+        look.left = left;
+        look.right = right;
+        look.wire = wire;
+        look.eye = eye;
+        look.ownView = own;
+        look.gameObject.SetActive(false);
+        return look;
+    }
+
+    static Transform Child(Transform parent, string name)
+    {
+        var child = new GameObject(name).transform;
+        child.SetParent(parent, false);
+        return child;
     }
 
     static void Hand(ArmLocomotion.Hand hand, string side, float x, Transform rig, Material glove)

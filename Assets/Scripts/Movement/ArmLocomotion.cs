@@ -45,6 +45,9 @@ public class ArmLocomotion : MonoBehaviour
     [Tooltip("Seconds of movement averaged when you let go.")] public float throwWindow = 0.08f;
     public float groundFriction = 5f;
 
+    /// <summary>Stretches each push along the floor. 1 is normal. Monsters use it to build up speed.</summary>
+    [NonSerialized] public float stride = 1f;
+
     public Vector3 Velocity { get; private set; }
     public bool Grounded { get; private set; }
 
@@ -55,6 +58,7 @@ public class ArmLocomotion : MonoBehaviour
     bool started, wasTouching;
     Vector3 lastHead;
     float surfaceJump = 1f;
+    float handsOff;
 
     void OnEnable() => started = false;
 
@@ -67,14 +71,29 @@ public class ArmLocomotion : MonoBehaviour
         dt = Mathf.Min(dt, 0.05f);
         if (!started) Restart();
 
-        Vector3 pushL = Reach(left, out bool holdL);
-        Vector3 pushR = Reach(right, out bool holdR);
+        handsOff -= dt;
+        bool holdL = false, holdR = false;
+        Vector3 pushL = Vector3.zero, pushR = Vector3.zero;
+        if (handsOff <= 0f)
+        {
+            pushL = Reach(left, out holdL);
+            pushR = Reach(right, out holdR);
+        }
         bool touching = holdL || holdR;
 
         Vector3 move;
         if (touching)
         {
             move = holdL && holdR ? (pushL + pushR) * 0.5f : pushL + pushR;
+            bool onFloor = (!holdL || left.normal.y > 0.6f) && (!holdR || right.normal.y > 0.6f);
+            if (stride > 1f && onFloor)
+            {
+                // The body goes further than the hand pushed, so the hand skims along the floor by the difference.
+                Vector3 extra = new Vector3(move.x, 0f, move.z) * (stride - 1f);
+                move += extra;
+                if (holdL) left.position = SweepHand(left.position, extra, out _, out _);
+                if (holdR) right.position = SweepHand(right.position, extra, out _, out _);
+            }
             surfaceJump = Mathf.Max(holdL && left.surface ? left.surface.jump : holdL ? 1f : 0f,
                                     holdR && right.surface ? right.surface.jump : holdR ? 1f : 0f);
         }
@@ -111,6 +130,17 @@ public class ArmLocomotion : MonoBehaviour
 
         Settle(left, holdL);
         Settle(right, holdR);
+    }
+
+    /// <summary>Throws the body. The hands can't catch hold of anything for a moment, so they don't stop it.</summary>
+    public void Launch(Vector3 velocity, float handsOffSeconds = 0.3f)
+    {
+        Velocity = velocity;
+        handsOff = handsOffSeconds;
+        wasTouching = false;
+        Grounded = false;
+        left.touching = right.touching = false;
+        Array.Clear(times, 0, times.Length);
     }
 
     /// <summary>Turns the player around their own head.</summary>

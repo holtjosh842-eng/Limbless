@@ -1,0 +1,122 @@
+using UnityEngine;
+
+/// <summary>A practice survivor. Strolls about, runs from Lope, and drops through the floor with a silly noise when caught.</summary>
+public class Runner : MonoBehaviour
+{
+    public Lope lope;
+    public Material suit, skin, glove;
+    public float strollSpeed = 1.4f, runSpeed = 4.8f, scareDistance = 8f, catchDistance = 0.75f;
+    public float roomHalf = 18.5f;
+
+    Vector3 heading = Vector3.forward;
+    float think, step, falling = -1f;
+    AudioSource voice;
+    AudioClip whistle;
+    Transform footL, footR, handL, handR;
+
+    void Start()
+    {
+        voice = gameObject.AddComponent<AudioSource>();
+        voice.spatialBlend = 1f;
+        voice.minDistance = 3f;
+        whistle = Synth.Make("Whistle", 0.7f, t => Mathf.Sin(2f * Mathf.PI * (1100f * t - 620f * t * t)) * 0.4f);
+        Part(PrimitiveType.Capsule, suit, new Vector3(0, 0.72f, 0), new Vector3(0.42f, 0.42f, 0.36f));
+        Part(PrimitiveType.Sphere, skin, new Vector3(0, 1.32f, 0), Vector3.one * 0.30f);
+        Part(PrimitiveType.Sphere, glove, new Vector3(0, 1.43f, 0), new Vector3(0.36f, 0.18f, 0.36f));
+        handL = Part(PrimitiveType.Sphere, glove, new Vector3(-0.34f, 0.8f, 0), Vector3.one * 0.2f);
+        handR = Part(PrimitiveType.Sphere, glove, new Vector3(0.34f, 0.8f, 0), Vector3.one * 0.2f);
+        footL = Part(PrimitiveType.Sphere, suit, new Vector3(-0.12f, 0.1f, 0), new Vector3(0.16f, 0.2f, 0.28f));
+        footR = Part(PrimitiveType.Sphere, suit, new Vector3(0.12f, 0.1f, 0), new Vector3(0.16f, 0.2f, 0.28f));
+    }
+
+    Transform Part(PrimitiveType type, Material material, Vector3 at, Vector3 size)
+    {
+        var part = GameObject.CreatePrimitive(type);
+        Destroy(part.GetComponent<Collider>());
+        part.transform.SetParent(transform, false);
+        part.transform.localPosition = at;
+        part.transform.localScale = size;
+        part.GetComponent<Renderer>().sharedMaterial = material;
+        return part.transform;
+    }
+
+    void Update()
+    {
+        float dt = Time.deltaTime;
+        if (falling >= 0f) { Fall(dt); return; }
+
+        Vector3 away = transform.position - lope.body.head.position;
+        float height = Mathf.Abs(away.y + 0.8f);
+        away.y = 0f;
+        bool scared = lope.Active && away.magnitude < scareDistance;
+
+        think -= dt;
+        if (think <= 0f)
+        {
+            think = scared ? 0.2f : 1.2f;
+            heading = Choose(scared ? away.normalized : Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * heading, scared);
+        }
+
+        float speed = scared ? runSpeed : strollSpeed;
+        if (!Physics.SphereCast(transform.position + Vector3.up * 0.7f, 0.3f, heading, out _, speed * dt + 0.15f, 1, QueryTriggerInteraction.Ignore))
+            transform.position += heading * (speed * dt);
+        else think = 0f;
+        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(heading), dt * 10f);
+
+        step += dt * speed * 3.2f;
+        float swing = Mathf.Sin(step) * (scared ? 0.26f : 0.13f);
+        footL.localPosition = new Vector3(-0.12f, 0.1f, swing);
+        footR.localPosition = new Vector3(0.12f, 0.1f, -swing);
+        // panicking runners wave their gloves over their heads
+        float arms = scared ? 1.55f : 0.8f;
+        handL.localPosition = new Vector3(-0.36f, arms, -swing);
+        handR.localPosition = new Vector3(0.36f, arms, swing);
+
+        if (lope.Active && ((away.magnitude < catchDistance && height < 1.2f) || Touched(lope.body.left) || Touched(lope.body.right))) Catch();
+    }
+
+    bool Touched(ArmLocomotion.Hand hand)
+    {
+        Vector3 gap = hand.position - transform.position;
+        return gap.y > -0.2f && gap.y < 1.7f && new Vector2(gap.x, gap.z).magnitude < 0.45f;
+    }
+
+    // Looks around in a circle and takes the clearest way that also leads where it wants to go.
+    Vector3 Choose(Vector3 want, bool scared)
+    {
+        Vector3 from = transform.position + Vector3.up * 0.7f, best = want;
+        float bestScore = float.MinValue;
+        for (int i = 0; i < 16; i++)
+        {
+            Vector3 dir = Quaternion.Euler(0, i * 22.5f, 0) * Vector3.forward;
+            float clear = Physics.SphereCast(from, 0.3f, dir, out RaycastHit hit, 6f, 1, QueryTriggerInteraction.Ignore) ? hit.distance : 6f;
+            float score = Vector3.Dot(dir, want) * (scared ? 1.2f : 1f) + clear / 6f * 1.3f + (clear < 0.8f ? -5f : 0f);
+            if (score > bestScore) { bestScore = score; best = dir; }
+        }
+        return best;
+    }
+
+    void Catch()
+    {
+        falling = 0f;
+        lope.Caught();
+        voice.PlayOneShot(whistle);
+    }
+
+    void Fall(float dt)
+    {
+        falling += dt;
+        transform.position += Vector3.down * (dt * 5f * Mathf.Min(1f, falling * 3f));
+        transform.Rotate(0, 720f * dt, 0);
+        if (falling < 2.5f) return;
+        for (int i = 0; i < 30; i++)
+        {
+            var spot = new Vector3(Random.Range(-roomHalf, roomHalf), 0f, Random.Range(-roomHalf, roomHalf));
+            if (Physics.CheckSphere(spot + Vector3.up * 0.8f, 0.6f, 1, QueryTriggerInteraction.Ignore)) continue;
+            if (i < 25 && (spot - lope.body.head.position).magnitude < 9f) continue;
+            transform.position = spot;
+            falling = -1f;
+            return;
+        }
+    }
+}
