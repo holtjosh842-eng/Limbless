@@ -90,6 +90,10 @@ public class ArmLocomotion : MonoBehaviour
         Vector3 newHead = SweepBody(lastHead, headNow + move - lastHead);
         transform.position += newHead - headNow;
         lastHead = newHead;
+        // At high frame rates the body can float a hair above the floor between sweeps, so feel for it too.
+        if (!Grounded && Velocity.y <= 0f)
+            Grounded = Physics.SphereCast(newHead, bodyRadius, Vector3.down, out RaycastHit floor,
+                Mathf.Max(0f, bodyLength - bodyRadius) + Skin * 4f, world, QueryTriggerInteraction.Ignore) && floor.normal.y > 0.6f;
 
         // Remember how far the body really went, for the throw when the hands let go.
         sample = (sample + 1) % moves.Length;

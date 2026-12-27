@@ -7,7 +7,6 @@ public static class GymBuilder
 {
     const string ScenePath = "Assets/Scenes/Gym.unity";
     const string MaterialFolder = "Assets/Materials/Gym";
-    static Transform room;
 
     [MenuItem("VR Game/Rebuild Movement Gym")]
     public static void Build()
@@ -27,7 +26,7 @@ public static class GymBuilder
             wet = Mat("Wet", new Color(0.25f, 0.55f, 0.75f)), bounce = Mat("Bounce", new Color(0.70f, 0.35f, 0.65f)),
             glove = Mat("Glove", new Color(0.90f, 0.45f, 0.20f));
 
-        room = new GameObject("Room").transform;
+        new GameObject("Room");
         Box("Floor", new Vector3(0, -0.5f, 0), new Vector3(40, 1, 40), floor);
         Box("Wall N", new Vector3(0, 4, 20.5f), new Vector3(42, 10, 1), wall);
         Box("Wall S", new Vector3(0, 4, -20.5f), new Vector3(42, 10, 1), wall);
@@ -124,12 +123,50 @@ public static class GymBuilder
     {
         var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
         box.name = name;
-        box.transform.SetParent(room, false);
+        box.transform.SetParent(GameObject.Find("Room").transform, false);
+        box.GetComponent<MeshFilter>().sharedMesh = GridMesh(size);
         box.transform.position = at;
         box.transform.localScale = size;
         box.GetComponent<Renderer>().sharedMaterial = material;
         box.isStatic = true;
         return box;
+    }
+
+    // A cube whose texture repeats once per metre, however big the box is.
+    static Mesh GridMesh(Vector3 size)
+    {
+        var source = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+        var mesh = Object.Instantiate(source);
+        mesh.name = "Box";
+        Vector3[] points = mesh.vertices, normals = mesh.normals;
+        var uv = new Vector2[points.Length];
+        for (int i = 0; i < uv.Length; i++)
+        {
+            Vector3 p = Vector3.Scale(points[i], size), n = normals[i];
+            uv[i] = Mathf.Abs(n.x) > 0.5f ? new Vector2(p.z, p.y) : Mathf.Abs(n.y) > 0.5f ? new Vector2(p.x, p.z) : new Vector2(p.x, p.y);
+        }
+        mesh.uv = uv;
+        return mesh;
+    }
+
+    static Texture2D GridTexture()
+    {
+        string path = MaterialFolder + "/Grid.asset";
+        var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        if (texture != null) return texture;
+        const int n = 128;
+        texture = new Texture2D(n, n, TextureFormat.RGBA32, true) { name = "Grid", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                bool line = x < 3 || y < 3 || x >= n - 3 || y >= n - 3;
+                bool half = x == n / 2 || y == n / 2;
+                float v = line ? 0.62f : half ? 0.88f : 1f;
+                texture.SetPixel(x, y, new Color(v, v, v, 1f));
+            }
+        texture.Apply();
+        AssetDatabase.CreateAsset(texture, path);
+        return texture;
     }
 
     static Material Mat(string name, Color color)
@@ -142,6 +179,7 @@ public static class GymBuilder
             AssetDatabase.CreateAsset(material, path);
         }
         material.SetColor("_BaseColor", color);
+        material.SetTexture("_BaseMap", name == "Glove" ? null : GridTexture());
         material.SetFloat("_Smoothness", 0.15f);
         EditorUtility.SetDirty(material);
         return material;
