@@ -755,6 +755,21 @@ public class Hunt : MonoBehaviour
     {
         CoreState core = State[Random.Range(0, 3)];
         if (core.state != CoreState.Placed && Random.value < 0.4f) return CorePlace(core) + Quaternion.Euler(0, Random.Range(0, 360), 0) * Vector3.forward * 3f;
+        if (Place.Spots.Count > 0)
+        {
+            // On a big map it drifts towards people, without knowing exactly where they are
+            var near = new List<int>();
+            Survivors(near);
+            Vector3 any = Place.Spots[Random.Range(0, Place.Spots.Count)];
+            if (near.Count == 0 || Random.value < 0.4f) return any;
+            Vector3 who = HeadOf(near[Random.Range(0, near.Count)]);
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 other = Place.Spots[Random.Range(0, Place.Spots.Count)];
+                if ((other - who).sqrMagnitude < (any - who).sqrMagnitude) any = other;
+            }
+            return any;
+        }
         return Quaternion.Euler(0, Random.Range(0, 360), 0) * Vector3.forward * Random.Range(6f, 17f);
     }
 
@@ -773,13 +788,14 @@ public class Hunt : MonoBehaviour
     {
         Vector3 best = StartSpot(0);
         float bestScore = float.MinValue;
-        for (int i = 0; i < 32; i++)
+        int count = Place.Spots.Count;
+        for (int i = 0; i < (count > 0 ? count : 32); i++)
         {
-            Vector3 place = Quaternion.Euler(0, i * 22.5f, 0) * new Vector3(0, 0.8f, i < 16 ? 9.5f : 13.5f);
+            Vector3 place = count > 0 ? Place.Spots[i] + Vector3.up * 0.8f : Quaternion.Euler(0, i * 22.5f, 0) * new Vector3(0, 0.8f, i < 16 ? 9.5f : 13.5f);
             if (Physics.CheckSphere(place, 0.55f, 1, QueryTriggerInteraction.Ignore)) continue;
             float near = 99f;
             foreach (int id in Ids()) if (RoleOf(id) == role) near = Mathf.Min(near, (HeadOf(id) - place).magnitude);
-            float score = Mathf.Min(near, 16f) + Random.value;
+            float score = Mathf.Min(near, count > 0 ? 34f : 16f) + Random.value * (count > 0 ? 8f : 1f);
             if (score > bestScore) { bestScore = score; best = place; }
         }
         return best;

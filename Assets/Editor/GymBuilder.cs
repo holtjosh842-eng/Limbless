@@ -235,7 +235,7 @@ public static class GymBuilder
             var shader = Shader.Find("VR Game/Fur");
             if (!material) AssetDatabase.CreateAsset(material = new Material(shader), at);
             material.shader = shader;
-            material.SetColor("_BaseColor", new Color(0.16f, 0.42f, 0.72f)); // workers are blue
+            material.SetColor("_BaseColor", new Color(0.06f, 0.55f, 0.14f)); // workers are green
             material.SetTexture("_Strokes", AssetDatabase.LoadAssetAtPath<Texture2D>(strokes) ?? Strokes(strokes));
             EditorUtility.SetDirty(material);
             return material;

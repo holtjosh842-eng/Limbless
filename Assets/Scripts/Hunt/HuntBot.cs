@@ -210,7 +210,7 @@ public class HuntBot : MonoBehaviour
             if (target < 0) goal = hunt.Prowl();
             return;
         }
-        float speed = target >= 0 ? Chase : prowlSpeed;
+        float speed = target >= 0 ? Chase : flat.magnitude > 14f ? Mathf.Max(prowlSpeed, 3.4f) : prowlSpeed; // it lopes when it has far to go
         facing = Vector3.Slerp(facing, way, 1f - Mathf.Exp(-dt * 7f)).normalized;
         Walker.Step(ref feet, way * (speed * dt));
         stride += dt * speed * 0.55f;

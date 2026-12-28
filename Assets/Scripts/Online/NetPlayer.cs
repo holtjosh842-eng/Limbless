@@ -32,8 +32,8 @@ public class NetPlayer : NetworkBehaviour
 
     static readonly Color[] colours =
     {
-        new Color(0.25f, 0.42f, 0.62f), new Color(0.72f, 0.30f, 0.26f), new Color(0.32f, 0.55f, 0.34f), new Color(0.80f, 0.62f, 0.22f),
-        new Color(0.50f, 0.34f, 0.60f), new Color(0.28f, 0.58f, 0.60f), new Color(0.80f, 0.48f, 0.58f), new Color(0.55f, 0.52f, 0.48f)
+        new Color(0.50f, 0.20f, 0.90f), new Color(0.06f, 0.62f, 0.14f), new Color(0.95f, 0.42f, 0.08f), new Color(0.10f, 0.38f, 0.92f),
+        new Color(0.86f, 0.10f, 0.12f), new Color(0.95f, 0.78f, 0.12f), new Color(0.05f, 0.68f, 0.68f), new Color(0.95f, 0.32f, 0.62f)
     };
 
     public Color Colour => colours[Mathf.Max(0, slot.Value) % colours.Length];
@@ -282,10 +282,10 @@ public class NetPlayer : NetworkBehaviour
     {
         Vector3 best = Spot;
         float bestScore = float.MinValue;
-        for (int x = -2; x <= 2; x++)
-            for (int z = -2; z <= 2; z++)
+        int count = Place.Spots.Count;
+        for (int i = 0; i < (count > 0 ? count : 25); i++)
             {
-                var place = new Vector3(x * 8f, 1.2f, z * 8f);
+                Vector3 place = count > 0 ? Place.Spots[i] + Vector3.up * 1.2f : new Vector3((i % 5 - 2) * 8f, 1.2f, (i / 5 - 2) * 8f);
                 if (!Place.Inside(place)) continue;
                 if (Physics.CheckSphere(place, 0.6f, Rig.world, QueryTriggerInteraction.Ignore)) continue;
                 float nearest = 99f;

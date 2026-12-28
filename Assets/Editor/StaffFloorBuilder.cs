@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 /// Builds the Staff Floor: a round hall around a lift shaft, where giant roots have grown down from the surface.
 /// Running it again rebuilds it from scratch, so change this file and never the scene.
 /// </summary>
-public static class StaffFloorBuilder
+public static partial class StaffFloorBuilder
 {
     public const string ScenePath = "Assets/Scenes/StaffFloor.unity";
     const string Folder = "Assets/Materials/Staff Floor";
@@ -22,6 +22,9 @@ public static class StaffFloorBuilder
         crate = ShapeKit.Hex("#B98548"), bulb = ShapeKit.Hex("#FFDFA0"), sky = ShapeKit.Hex("#DDF3FF"), haze = ShapeKit.Hex("#5F7F80");
 
     static ShapeKit kit;
+    static float shaftFrom = Roof; // where the shaft starts: the ceiling of the room under it
+    static string walkingPath = "Assets/Levels/Staff Floor Walking.asset";
+    static Bounds walkingBounds = new Bounds(new Vector3(0, 3f, 0), new Vector3(44, 7.4f, 40));
     static Lift lift;
 
     [MenuItem("VR Game/Rebuild Staff Floor")]
@@ -37,6 +40,9 @@ public static class StaffFloorBuilder
 
     public static void BuildNow()
     {
+        shaftFrom = Roof;
+        walkingPath = "Assets/Levels/Staff Floor Walking.asset";
+        walkingBounds = new Bounds(new Vector3(0, 3f, 0), new Vector3(44, 7.4f, 40));
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         foreach (string folder in new[] { "Assets/Levels", Folder })
             if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder(System.IO.Path.GetDirectoryName(folder).Replace('\\', '/'), System.IO.Path.GetFileName(folder));
@@ -157,14 +163,14 @@ public static class StaffFloorBuilder
         float w = Width(Hole);
         for (int s = 0; s < Sides; s++)
         {
-            Slab("Shaft Wall", Out(s, Hole + 0.5f, (Roof + Top) * 0.5f), new Vector3(w + 0.2f, Top - Roof, 1f), Turn(s));
+            Slab("Shaft Wall", Out(s, Hole + 0.5f, (shaftFrom + Top) * 0.5f), new Vector3(w + 0.2f, Top - shaftFrom, 1f), Turn(s));
             for (int y = 0; y < 5; y++)
             {
-                float tall = (Top - Roof) / 5f;
-                kit.Box("wall", Out(s, Hole + 0.2f, Roof + tall * (y + 0.5f)), Turn(s), new Vector3(w, tall, 0.4f), kit.Vary(Color.Lerp(concrete, moss, y * 0.09f), 0.1f), false, 0.05f);
+                float tall = (Top - shaftFrom) / 5f;
+                kit.Box("wall", Out(s, Hole + 0.2f, shaftFrom + tall * (y + 0.5f)), Turn(s), new Vector3(w, tall, 0.4f), kit.Vary(Color.Lerp(concrete, moss, y * 0.09f), 0.1f), false, 0.05f);
             }
             // Striped lip where the shaft meets the ceiling
-            kit.Box("metal", Out(s, Hole - 0.02f, Roof + 0.1f), Turn(s), new Vector3(w * 0.98f, 0.5f, 0.12f), s % 2 == 0 ? mustard : steel * 0.6f, false, 0.03f);
+            kit.Box("metal", Out(s, Hole - 0.02f, shaftFrom + 0.1f), Turn(s), new Vector3(w * 0.98f, 0.5f, 0.12f), s % 2 == 0 ? mustard : steel * 0.6f, false, 0.03f);
             kit.Quad("glow", new Vector3(0, Top, 0), Out(s - 0.5f, Hole + 0.3f, Top), Out(s, Hole + 0.3f, Top), Out(s + 0.5f, Hole + 0.3f, Top), Vector3.down, ShapeKit.Glow(sky));
         }
         Slab("Shaft Lid", new Vector3(0, Top + 0.5f, 0), new Vector3(12, 1, 12));
@@ -322,7 +328,16 @@ public static class StaffFloorBuilder
                 kit.Tube("metal", new[] { a + Vector3.up * (6.5f + p * 0.42f), b + Vector3.up * (6.5f + p * 0.42f) }, new[] { 0.16f - p * 0.05f, 0.16f - p * 0.05f }, 7, p == 0 ? rust : teal, 0f, MoveSurface.Sound.Metal, true, 1);
             kit.Box("metal", (a + b) * 0.5f + Vector3.up * 6.7f, Turn(s), new Vector3(0.16f, 0.95f, 0.46f), steel, false);
         }
-        // A proper case for the online board, open at the front
+        BoardCase();
+        // The hanging sign's board
+        kit.Box("metal", new Vector3(0, 5.75f, 12.2f), Quaternion.identity, new Vector3(8.4f, 2.3f, 0.2f), teal * 0.55f, true, 0.06f);
+        kit.Box("metal", new Vector3(0, 4.56f, 12.15f), Quaternion.identity, new Vector3(8.5f, 0.12f, 0.34f), mustard, false);
+        kit.Box("metal", new Vector3(0, 6.94f, 12.15f), Quaternion.identity, new Vector3(8.5f, 0.12f, 0.34f), mustard, false);
+    }
+
+    // A proper case for the online board, open at the front
+    static void BoardCase()
+    {
         void Case(Vector3 at, Vector3 size, Color c) => kit.Box("metal", new Vector3(3.4f, 0, -6.5f) + Quaternion.Euler(0, 90, 0) * at, Quaternion.Euler(0, 90, 0), size, c, false, 0.025f);
         Case(new Vector3(0, 0.86f, 0.16f), new Vector3(1.96f, 1.72f, 0.16f), teal);
         foreach (float x in new[] { -0.95f, 0.95f }) Case(new Vector3(x, 0.9f, 0.08f), new Vector3(0.12f, 1.8f, 0.26f), mustard);
@@ -330,10 +345,6 @@ public static class StaffFloorBuilder
         Case(new Vector3(0, 0.06f, 0.12f), new Vector3(2.1f, 0.12f, 0.5f), steel);
         Case(new Vector3(0.7f, 1.95f, 0.14f), new Vector3(0.05f, 0.4f, 0.05f), steel);
         kit.Box("glow", new Vector3(3.4f, 0, -6.5f) + Quaternion.Euler(0, 90, 0) * new Vector3(0.7f, 2.18f, 0.14f), Quaternion.identity, Vector3.one * 0.12f, ShapeKit.Glow(coral), false, 0.03f);
-        // The hanging sign's board
-        kit.Box("metal", new Vector3(0, 5.75f, 12.2f), Quaternion.identity, new Vector3(8.4f, 2.3f, 0.2f), teal * 0.55f, true, 0.06f);
-        kit.Box("metal", new Vector3(0, 4.56f, 12.15f), Quaternion.identity, new Vector3(8.5f, 0.12f, 0.34f), mustard, false);
-        kit.Box("metal", new Vector3(0, 6.94f, 12.15f), Quaternion.identity, new Vector3(8.5f, 0.12f, 0.34f), mustard, false);
     }
 
     static void Plants()
@@ -607,9 +618,9 @@ public static class StaffFloorBuilder
     // Where workers and the computer monster can walk, worked out once here and saved.
     static UnityEngine.AI.NavMeshData WalkingMap()
     {
-        const string path = "Assets/Levels/Staff Floor Walking.asset";
+        string path = walkingPath;
         Physics.SyncTransforms();
-        var bounds = new Bounds(new Vector3(0, 3f, 0), new Vector3(44, 7.4f, 40));
+        Bounds bounds = walkingBounds;
         var sources = new System.Collections.Generic.List<UnityEngine.AI.NavMeshBuildSource>();
         UnityEngine.AI.NavMeshBuilder.CollectSources(bounds, 1, UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders, 0, new System.Collections.Generic.List<UnityEngine.AI.NavMeshBuildMarkup>(), sources);
         var settings = UnityEngine.AI.NavMesh.GetSettingsByID(0);
@@ -637,7 +648,7 @@ public static class StaffFloorBuilder
         }
         material.SetTexture("_Detail", Detail(name));
         material.SetTextureScale("_Detail", Vector2.one * (name == "bark" ? 0.8f : 0.5f));
-        material.SetFloat("_Strength", name == "glow" ? 0f : name == "leaf" ? 0.35f : name == "metal" ? 0.4f : 0.6f);
+        material.SetFloat("_Strength", name == "glow" ? 0f : name == "leaf" ? 0.35f : name is "carpet" or "wallpaper" or "wallpaper2" ? 0.85f : name is "floortile" or "plaster" or "ceilingtile" ? 0.75f : name == "metal" ? 0.4f : 0.6f);
         EditorUtility.SetDirty(material);
         return material;
     }
@@ -662,7 +673,7 @@ public static class StaffFloorBuilder
 
     static Texture2D Detail(string name)
     {
-        const int n = 256;
+        int n = name is "carpet" or "wallpaper" or "plaster" ? 512 : 256;
         return Picture(Folder + "/" + name + " detail.asset", n, (x, y) =>
         {
             float big = Cloud(x, y, 4, 4, 1), mid = Cloud(x, y, 12, 12, 2), fine = Cloud(x, y, 60, 60, 3);
@@ -671,6 +682,14 @@ public static class StaffFloorBuilder
             {
                 case "bark": v = 0.3f + 0.35f * Cloud(x, y, 22, 3, 4) + 0.2f * Cloud(x, y, 48, 8, 5) + 0.15f * fine; break;
                 case "wood": v = 0.36f + 0.2f * Cloud(x, y, 3, 40, 6) + 0.1f * fine + 0.1f * big; if (y * 4f % 1f < 0.035f) v *= 0.55f; break;
+                case "floortile": v = 0.42f + 0.1f * big + 0.08f * mid + 0.06f * fine; { float gx = Mathf.Abs(x * 2f % 1f - 0.5f), gy = Mathf.Abs(y * 2f % 1f - 0.5f); if (gx > 0.487f || gy > 0.487f) v *= 0.6f; else if (gx > 0.475f || gy > 0.475f) v *= 1.12f; } break;
+                case "plaster": v = 0.36f + 0.17f * big + 0.1f * mid + 0.08f * fine; { float vein = Mathf.Abs(Cloud(x, y, 5, 5, 21) + 0.3f * Cloud(x, y, 23, 23, 22) + 0.12f * Cloud(x, y, 70, 70, 27) - 0.71f), where = Cloud(x, y, 4, 4, 28); if (vein < 0.009f && where > 0.52f) v *= 0.74f; } break;
+                case "carpet": v = 0.2f + 0.36f * Cloud(x, y, 90, 90, 23) + 0.22f * Cloud(x, y, 47, 47, 24) + 0.08f * big; break;
+                case "ceilingtile": v = 0.44f + 0.08f * fine + 0.05f * big; if (Cloud(x, y, 70, 70, 25) > 0.84f) v *= 0.7f; { float gx = Mathf.Abs(x * 2f % 1f - 0.5f), gy = Mathf.Abs(y * 2f % 1f - 0.5f); if (gx > 0.482f || gy > 0.482f) v *= 0.66f; } break;
+                case "snow": v = 0.45f + 0.07f * big + 0.05f * fine; break;
+                case "fabric": v = 0.38f + 0.16f * Cloud(x, y, 80, 80, 26) + 0.06f * mid; break;
+                case "wallpaper": v = Paper(x, y, 8) + 0.05f * (big - 0.5f) + 0.03f * fine; break;
+                case "wallpaper2": v = 0.47f + 0.05f * (Mathf.Sin(x * Mathf.PI * 32f) * Mathf.Sin(y * Mathf.PI * 32f) > 0.25f ? 1f : -0.3f) + 0.08f * (big - 0.5f) + 0.04f * fine; break;
                 case "tile": v = 0.38f + 0.12f * big + 0.1f * mid + 0.1f * fine; break;
                 case "metal": v = 0.36f + 0.16f * Cloud(x, y, 6, 50, 7) + 0.14f * mid; if (mid * big > 0.52f) v *= 0.7f; break;
                 case "leaf": v = 0.35f + 0.18f * mid + 0.14f * fine; break;
@@ -678,6 +697,19 @@ public static class StaffFloorBuilder
             }
             return v;
         });
+    }
+
+    // Our own wallpaper: stripes, and in every other one a column of small closed eyes and drops
+    static float Paper(float x, float y, int stripes)
+    {
+        float s = x * stripes, u = s - Mathf.Floor(s) - 0.5f, v = y * stripes % 1f - 0.5f;
+        float edge = Mathf.Abs(u) > 0.46f ? 0.40f : 0.48f;
+        if ((int)s % 2 == 1) return edge - (Mathf.Abs(u) < 0.03f ? 0.03f : 0f);
+        float lid = Mathf.Abs(v - 0.12f + u * u * 1.6f), drop = new Vector2(u * 1.7f, v + 0.24f).magnitude;
+        if (lid < 0.035f && Mathf.Abs(u) < 0.3f) return 0.37f;
+        if (drop < 0.09f) return 0.37f;
+        for (int i = -1; i <= 1; i++) if (Mathf.Abs(u - i * 0.16f) < 0.016f && v < 0.1f - u * u * 1.6f && v > -0.02f - u * u * 1.6f) return 0.38f;
+        return edge + 0.02f;
     }
 
     static Texture2D Bricks() => Picture(Folder + "/bricks.asset", 256, (x, y) =>

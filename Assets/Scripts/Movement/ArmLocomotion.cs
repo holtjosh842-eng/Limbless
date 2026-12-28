@@ -303,6 +303,18 @@ public class ArmLocomotion : MonoBehaviour
     /// <summary>Moves the body, sliding along anything it hits. Returns where the head ends up.</summary>
     Vector3 SweepBody(Vector3 from, Vector3 delta)
     {
+        Vector3 to = Slide(from, delta);
+        // Wedged in a tight corner, a body can end up just inside something. Sweeps ignore whatever they start inside,
+        // so without this it would then pass straight through.
+        if ((to - from).sqrMagnitude < 1e-12f || !Inside(to) || Inside(from)) return to;
+        Velocity *= 0.5f;
+        return from;
+    }
+
+    bool Inside(Vector3 head) => Physics.CheckCapsule(head, head + Vector3.down * Mathf.Max(0f, bodyLength - bodyRadius), bodyRadius - 0.004f, world, QueryTriggerInteraction.Ignore);
+
+    Vector3 Slide(Vector3 from, Vector3 delta)
+    {
         Grounded = false;
         Vector3 down = Vector3.down * Mathf.Max(0f, bodyLength - bodyRadius);
         for (int i = 0; i < 4; i++)

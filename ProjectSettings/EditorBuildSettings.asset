@@ -6,8 +6,8 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/StaffFloor.unity
-    guid: 934383a44075d8840b22e4631d3e58ed
+    path: Assets/Scenes/BigMap.unity
+    guid: 2a763ee4b45e2ca44b62175f75070a30
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: e2b7d24ef103b3945a0054a2f8771be0, type: 2}

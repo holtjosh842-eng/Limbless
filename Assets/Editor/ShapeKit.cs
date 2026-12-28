@@ -271,7 +271,7 @@ public class ShapeKit
             float y = 1f - (i + 0.5f) / feelers.Length, r = Mathf.Sqrt(1f - y * y), a = i * 2.39996f;
             feelers[i] = new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
         }
-        var openings = new Vector3[14];
+        var openings = new Vector3[skyRadius > 0f ? 14 : 0]; // no sky, no daylight
         for (int i = 0; i < openings.Length; i++)
         {
             float r = Mathf.Sqrt((i + 0.5f) / openings.Length) * skyRadius, a = i * 2.39996f;

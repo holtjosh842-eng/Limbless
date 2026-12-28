@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-/// <summary>How survivors look: a filthy, scarred ape in the player's colour, with no legs, walking on its hands. Used for you, your reflection, friends and workers.</summary>
+/// <summary>How survivors look: a big-eyed furry ape in the player's colour, with a grey face and belly and no legs, walking on its hands. Used for you, your reflection, friends and workers.</summary>
 public class SurvivorLook : RodBody
 {
     public Material fur;
@@ -9,7 +9,7 @@ public class SurvivorLook : RodBody
     [Tooltip("1 is a player. Workers are bigger.")] public float size = 1f;
     [Tooltip("This is you or your reflection, so it wears your colour.")] public bool me;
     [Tooltip("Set for workers, who can lie down. Otherwise the body hangs straight down from the head.")] public Transform spine;
-    public Color alone = new Color(0.90f, 0.45f, 0.20f);
+    public Color alone = new Color(0.50f, 0.20f, 0.90f);
     [System.NonSerialized] public Color colour = Color.white;
 
     Transform face, chest, handL, handR;
@@ -47,11 +47,11 @@ public class SurvivorLook : RodBody
         foreach (BentArm arm in arms) arm?.Free();
     }
 
-    /// <summary>Fur that has been down here for years: the player's colour, darker and duller.</summary>
+    /// <summary>The player's colour, a little duller, so it sits in the map's light.</summary>
     public static Color Dirty(Color c)
     {
         float grey = c.grayscale;
-        return new Color(Mathf.Lerp(c.r, grey, 0.22f) * 0.62f, Mathf.Lerp(c.g, grey, 0.22f) * 0.62f, Mathf.Lerp(c.b, grey, 0.22f) * 0.62f);
+        return Color.Lerp(c, new Color(grey, grey, grey), 0.06f) * 0.92f;
     }
 
     /// <summary>Where the body goes for a head in some place.</summary>
@@ -78,10 +78,10 @@ public class SurvivorLook : RodBody
     }
 
     public static BentArm NewArm(Transform parent, Material material) => new BentArm(parent, material,
-        new[] { 0.062f, 0.07f, 0.066f, 0.055f, 0.049f, 0.056f, 0.056f, 0.05f, 0.044f, 0.03f }, t =>
+        new[] { 0.062f, 0.07f, 0.068f, 0.06f, 0.056f, 0.06f, 0.06f, 0.054f, 0.047f, 0.034f }, t =>
         {
-            float bare = Mathf.InverseLerp(0.62f, 0.95f, t), k = 1f - 2f * bare * (1f - bare); // halfway would look pale
-            return new Color(Mathf.Lerp(1f, 0.16f, bare) * k, Mathf.Lerp(1f, 0.14f, bare) * k, Mathf.Lerp(1f, 0.12f, bare) * k, 1f - bare * 0.6f);
+            float dark = (t > 0.58f && t < 0.65f) || (t > 0.7f && t < 0.77f) ? 0.3f : 1f; // two bands round the forearm
+            return new Color(dark, dark, dark, 1f);
         }, 1f);
 
     /// <summary>The elbow goes where your own would: out to the side, and behind the way the hand points.</summary>

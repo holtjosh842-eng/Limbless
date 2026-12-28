@@ -9,6 +9,7 @@ public class HuntHud : MonoBehaviour
     public Transform wristPlate, arrow, bannerPlate;
 
     float bannerUntil;
+    readonly Walker walker = new Walker();
     string shown = "", signShown;
 
     void Start()
@@ -85,6 +86,9 @@ public class HuntHud : MonoBehaviour
         if (arrow.gameObject.activeSelf != point) arrow.gameObject.SetActive(point);
         if (!point) return;
         Target(hunt, s, out goal);
+        // Round corners and through doors, not through walls
+        Vector3 feet = body.head.position + Vector3.down * 0.7f, way = Walker.HasGround && (goal - feet).magnitude > 3f ? walker.Direction(feet, goal) : Vector3.zero;
+        if (way != Vector3.zero) goal = arrow.position + way;
         arrow.rotation = Quaternion.Slerp(arrow.rotation, Quaternion.LookRotation(goal - arrow.position), 1f - Mathf.Exp(-Time.deltaTime * 12f));
     }
 

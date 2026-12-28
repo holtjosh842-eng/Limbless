@@ -494,7 +494,7 @@ MonoBehaviour:
   size: 1
   me: 0
   spine: {fileID: 0}
-  alone: {r: 0.9, g: 0.45, b: 0.2, a: 1}
+  alone: {r: 0.5, g: 0.2, b: 0.9, a: 1}
 --- !u!1 &7574575718926721023
 GameObject:
   m_ObjectHideFlags: 0

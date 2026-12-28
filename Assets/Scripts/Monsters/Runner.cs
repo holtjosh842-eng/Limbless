@@ -194,7 +194,7 @@ public class Runner : MonoBehaviour
     {
         for (int i = 0; i < 30; i++)
         {
-            var spot = new Vector3(Random.Range(-roomHalf, roomHalf), 0f, Random.Range(-roomHalf, roomHalf));
+            var spot = Place.Spots.Count > 0 ? Place.Spots[Random.Range(0, Place.Spots.Count)] : new Vector3(Random.Range(-roomHalf, roomHalf), 0f, Random.Range(-roomHalf, roomHalf));
             if (!Place.Inside(spot)) continue;
             if (Physics.CheckSphere(spot + Vector3.up * 0.8f, 0.6f, 1, QueryTriggerInteraction.Ignore)) continue;
             if (i < 25 && (spot - picker.body.head.position).magnitude < 9f) continue;
