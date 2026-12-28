@@ -176,7 +176,7 @@ MonoBehaviour:
   UseQuaternionSynchronization: 1
   UseQuaternionCompression: 0
   UseHalfFloatPrecision: 0
-  InLocalSpace: 0
+  InLocalSpace: 1
   SwitchTransformSpaceWhenParented: 0
   Interpolate: 1
   SlerpPosition: 0
@@ -254,7 +254,7 @@ MonoBehaviour:
   UseQuaternionSynchronization: 1
   UseQuaternionCompression: 0
   UseHalfFloatPrecision: 0
-  InLocalSpace: 0
+  InLocalSpace: 1
   SwitchTransformSpaceWhenParented: 0
   Interpolate: 1
   SlerpPosition: 0
@@ -429,7 +429,7 @@ MonoBehaviour:
   UseQuaternionSynchronization: 1
   UseQuaternionCompression: 0
   UseHalfFloatPrecision: 0
-  InLocalSpace: 0
+  InLocalSpace: 1
   SwitchTransformSpaceWhenParented: 0
   Interpolate: 1
   SlerpPosition: 0
@@ -481,18 +481,24 @@ MonoBehaviour:
   left: {fileID: 8278975679176351302}
   right: {fileID: 7578766584098378093}
   wire: {fileID: 2100000, guid: 519aa4be94d2a9a4d8f5d8538704b74e, type: 2}
-  eye: {fileID: 2100000, guid: 779475aac9f7a984ba61c516547f7514, type: 2}
+  eye: {fileID: 2100000, guid: 519aa4be94d2a9a4d8f5d8538704b74e, type: 2}
   ownView: 0
   suit: {fileID: 2100000, guid: 519aa4be94d2a9a4d8f5d8538704b74e, type: 2}
-  skin: {fileID: 2100000, guid: 2846704f1394bf0428fa8ae9dd6f37a0, type: 2}
-  glove: {fileID: 2100000, guid: 32f2a3e44fabc1d4da122df597a6c3c5, type: 2}
+  skin: {fileID: 2100000, guid: 511faccf5b359884f8a49134b34745b7, type: 2}
+  fur: {fileID: 2100000, guid: aab3f657ccc32eb4e9a4d90d4eebb849, type: 2}
   dark: {fileID: 2100000, guid: 523d43cbb68538445964bdfdd436f043, type: 2}
   white: {fileID: 2100000, guid: bf6023c56993fdc4db27e576409e1578, type: 2}
-  headMesh: {fileID: 4300000, guid: adb290f9cbb06b349b36bc5adc40924b, type: 2}
-  bodyMesh: {fileID: 4300000, guid: 4b74394401f00374791f7d04527ced03, type: 2}
-  bootMesh: {fileID: 4300000, guid: 556c828b9b738334e9b7d273c905de48, type: 2}
-  gloveLeft: {fileID: 4300000, guid: da0548e7d12cba84390c482f11fdb68c, type: 2}
-  gloveRight: {fileID: 4300000, guid: a1c3ebaac359a1049a5d0537522e1a7a, type: 2}
+  trim: {fileID: 2100000, guid: 96c231f397faf5e4495c0d19a92c61df, type: 2}
+  headMesh: {fileID: 4300000, guid: d0a8a25c26bf0bf45810931ff63bc04f, type: 2}
+  bodyMesh: {fileID: 4300000, guid: 2ac14ceb8cee98549bb26ff0be7dc87c, type: 2}
+  limbMesh: {fileID: 4300000, guid: b2dc92965ebc7be4eba91a8109e1e0bc, type: 2}
+  footMesh: {fileID: 4300000, guid: 6eae5439ea96db841955f30fafbf15dc, type: 2}
+  handLeft: {fileID: 4300000, guid: 2ff2ed428ab92e94ba94be5c954e8c7e, type: 2}
+  handRight: {fileID: 4300000, guid: 99beabfc5d1c6794bbc7b72ddb696f6a, type: 2}
+  size: 1
+  me: 0
+  spine: {fileID: 0}
+  alone: {r: 0.9, g: 0.45, b: 0.2, a: 1}
 --- !u!1 &7574575718926721023
 GameObject:
   m_ObjectHideFlags: 0

@@ -20,6 +20,7 @@ public class Hunt : MonoBehaviour
     public Online online;
     public HuntBot bot;
     public HuntHud hud;
+    public Lift lift;
     public NavMeshData ground;
     public Transform[] cores, sockets;
     public Renderer[] lamps;
@@ -29,7 +30,7 @@ public class Hunt : MonoBehaviour
 
     [Header("Rules")]
     public float readyTime = 10f;
-    public float playTime = 300f, liftTime = 25f, overTime = 10f, scrapWait = 5f, liftRadius = 4.3f, grabReach = 0.32f;
+    public float playTime = 300f, liftTime = 25f, overTime = 12f, scrapWait = 5f, grabReach = 0.32f;
 
     HuntState local;
     readonly Dictionary<int, Role> roles = new Dictionary<int, Role>();
@@ -104,7 +105,7 @@ public class Hunt : MonoBehaviour
         if (id == MyId) return picker.body.head.position;
         if (Net) { NetPlayer person = Person(id); return person ? person.head.position : Vector3.zero; }
         if (id == Robot) return bot.head.position;
-        return Worker(id).transform.position + Vector3.up * 1.1f;
+        return Worker(id).transform.position + Vector3.up * 0.92f;
     }
 
     Vector3 HandOf(int id, bool left)
@@ -336,7 +337,7 @@ public class Hunt : MonoBehaviour
         Set(s);
     }
 
-    public bool OnLift(Vector3 head) => new Vector2(head.x, head.z).magnitude < liftRadius && head.y > 0f && head.y < 3f;
+    public bool OnLift(Vector3 head) => lift.Holds(head);
 
     void MoveCores(ref HuntState s, float dt)
     {
@@ -460,10 +461,11 @@ public class Hunt : MonoBehaviour
             int id = FirstWorker + w;
             Runner worker = workers[w];
             worker.goal = null;
+            worker.carrying = false;
             if (RoleOf(id) != Role.Survivor) continue;
             if (s.phase == HuntPhase.Lift)
             {
-                worker.goal = Quaternion.Euler(0, w * 120f + 60f, 0) * Vector3.forward * 3.1f;
+                worker.goal = Quaternion.Euler(0, w * 120f + 60f, 0) * Vector3.forward * 1.9f;
                 continue;
             }
             workerRest[w] -= dt;
@@ -481,6 +483,7 @@ public class Hunt : MonoBehaviour
                 for (int other = 0; other < w; other++) if (workers[other].goal is Vector3 g && (g - s[i].at).magnitude < 1f) far += 100f;
                 if (far < best) { best = far; nearest = i; }
             }
+            worker.carrying = carrying >= 0;
             if (carrying >= 0)
             {
                 best = float.MaxValue;
@@ -514,6 +517,7 @@ public class Hunt : MonoBehaviour
 
         if (Boss) Run(Mathf.Min(Time.deltaTime, 0.05f));
         HuntState s = State;
+        MoveLift(s); // before anyone is moved for a new round
         Role role = s.phase == HuntPhase.Off ? Role.None : MyRole;
         if (role != seenRole || s.round != seen.round || s.phase != seen.phase) Change(s, role);
         Listen(s);
@@ -523,6 +527,31 @@ public class Hunt : MonoBehaviour
         ShowCores();
         ShowMarks();
         hud.Show(this, s, role);
+    }
+
+    // Everyone works out the same height from the shared clock, so nothing extra has to be sent.
+    void MoveLift(HuntState s)
+    {
+        bool leaving = s.phase == HuntPhase.Over && s.result == HuntResult.Escaped;
+        Vector3 head = picker.body.head.position;
+        bool aboard = lift.Holds(head);
+        float by = lift.MoveTo(leaving ? lift.At(overTime - TimeLeft) : 0f, leaving);
+        // Riders are sent as "this far above the deck", so nobody looks sunk into it when the network is slow.
+        foreach (NetPlayer person in NetPlayer.All) person.transform.position = Vector3.up * (person.role.Value == Role.Escaped ? lift.Height : 0f);
+        if (by > 0f)
+        {
+            if (aboard)
+            {
+                // In from the edge a little, clear of the shaft wall
+                var out_ = new Vector3(head.x, 0f, head.z);
+                Vector3 inward = out_.magnitude > 2.2f ? -out_.normalized * Mathf.Min(out_.magnitude - 2.2f, Time.deltaTime) : Vector3.zero;
+                picker.body.Carry(Vector3.up * by + inward);
+                hud.banner.transform.position += Vector3.up * by;
+            }
+            for (int i = 0; !Net && i < workers.Length; i++) if (RoleOf(FirstWorker + i) == Role.Escaped) workers[i].Ride(by);
+        }
+        // Stopped with someone still up there, or walking about underneath
+        else if (by < 0f && new Vector2(head.x, head.z).magnitude < 4.5f) GoTo(StartSpot(0));
     }
 
     void Change(HuntState s, Role role)
@@ -570,7 +599,7 @@ public class Hunt : MonoBehaviour
             bool survivorsWon = s.result == HuntResult.Escaped || s.result == HuntResult.MonsterLeft;
             bool good = role == Role.Escaped || (survivorsWon && role == Role.Survivor && s.result == HuntResult.MonsterLeft) || (!survivorsWon && (role == Role.Monster || role == Role.Scrap));
             voice.PlayOneShot(good ? win : lose);
-            hud.Say(Result(s) + (role == Role.Survivor && s.result == HuntResult.Escaped ? "\nyou missed the lift" : ""), overTime - 2f);
+            hud.Say((role == Role.Escaped ? "YOU GOT OUT!\n" : "") + Result(s) + (role == Role.Survivor && s.result == HuntResult.Escaped ? "\nyou missed the lift" : ""), overTime - 2f);
             if (role == Role.Caught) GoTo(StartSpot(0));
         }
     }

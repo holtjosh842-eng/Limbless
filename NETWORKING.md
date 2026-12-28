@@ -7,6 +7,7 @@
 | What | Who decides | Where |
 |---|---|---|
 | Head and hands | each player | `NetworkTransform` on the `Net Player` prefab |
+| Riding the lift | everyone, from the shared clock | `Hunt.MoveLift`; riders' positions are sent relative to the deck |
 | Which monster, slam ready, surface | each player | `NetPlayer.monster`, `ready`, `surface` |
 | Start place and colour, catch count | host | `NetPlayer.slot`, `catches` |
 | Was it a catch | monster asks, host checks | `NetPlayer.CatchRpc` |

@@ -21,9 +21,16 @@ public class HuntHud : MonoBehaviour
     public void Say(string text, float seconds)
     {
         banner.text = text;
-        int longest = 0, lines = 0;
-        foreach (string line in text.Split('\n')) { longest = Mathf.Max(longest, line.Length); lines++; }
-        bannerPlate.localScale = new Vector3(longest * 0.029f + 0.14f, lines * 0.085f + 0.08f, 0.02f);
+        float widest = 0f;
+        int lines = 0;
+        foreach (string line in text.Split('\n'))
+        {
+            float wide = 0f;
+            foreach (char letter in line) wide += char.IsUpper(letter) ? 0.043f : 0.029f;
+            widest = Mathf.Max(widest, wide);
+            lines++;
+        }
+        bannerPlate.localScale = new Vector3(widest + 0.14f, lines * 0.085f + 0.08f, 0.02f);
         bannerUntil = Time.time + seconds;
         banner.gameObject.SetActive(true);
         place = 2; // wait for any teleport to finish

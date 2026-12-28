@@ -36,6 +36,8 @@ public class NetPlayer : NetworkBehaviour
         new Color(0.50f, 0.34f, 0.60f), new Color(0.28f, 0.58f, 0.60f), new Color(0.80f, 0.48f, 0.58f), new Color(0.55f, 0.52f, 0.48f)
     };
 
+    public Color Colour => colours[Mathf.Max(0, slot.Value) % colours.Length];
+
     MonsterPicker picker;
     Tonne tonne;
     AudioSource voice;
@@ -132,7 +134,7 @@ public class NetPlayer : NetworkBehaviour
     }
 
     // Tells the others it was a jump, so they don't see a slide across the room.
-    static void Jump(Transform part, Transform to) => part.GetComponent<NetworkTransform>().Teleport(to.position, to.rotation, Vector3.one);
+    static void Jump(Transform part, Transform to) => part.GetComponent<NetworkTransform>().Teleport(part.parent.InverseTransformPoint(to.position), to.rotation, Vector3.one);
 
     void CaughtSomeone(int before, int now) => picker.Caught();
 
@@ -161,7 +163,7 @@ public class NetPlayer : NetworkBehaviour
         bool known = head.position.y > 0.05f; // no pose has arrived yet
         int body = monster.Value;
         survivor.gameObject.SetActive(known && body < 0);
-        survivor.colour = colours[slot.Value % colours.Length];
+        survivor.colour = Colour;
         for (int i = 0; i < looks.Length; i++) looks[i].gameObject.SetActive(known && i == body);
         if (body < 0) return;
         RodBody look = looks[body];

@@ -13,6 +13,7 @@ public static class StaffFloorBuilder
     const string Folder = "Assets/Materials/Staff Floor";
     const float R = 20f, Hole = 4.6f, Roof = 7.5f, Top = 27f, Deck = 3.4f, DeckIn = 14.6f;
     const int Sides = 16;
+    const float Deck2 = 2.75f; // the lift deck, small enough to pass between the roots in the shaft
 
     // One set of colours for the whole place
     static readonly Color cream = ShapeKit.Hex("#D9CDB0"), teal = ShapeKit.Hex("#2F6F73"), mustard = ShapeKit.Hex("#E0A030"), tile = ShapeKit.Hex("#A89C86"),
@@ -21,6 +22,7 @@ public static class StaffFloorBuilder
         crate = ShapeKit.Hex("#B98548"), bulb = ShapeKit.Hex("#FFDFA0"), sky = ShapeKit.Hex("#DDF3FF"), haze = ShapeKit.Hex("#5F7F80");
 
     static ShapeKit kit;
+    static Lift lift;
 
     [MenuItem("VR Game/Rebuild Staff Floor")]
     public static void Build()
@@ -45,6 +47,7 @@ public static class StaffFloorBuilder
         kit = new ShapeKit(room.transform);
 
         Shell();
+        ShapeKit deck = LiftDeck();
         Shaft();
         Balcony();
         Roots();
@@ -58,6 +61,10 @@ public static class StaffFloorBuilder
 
         kit.Bake(new Vector3(0, Top - 0.3f, 0), Hole - 0.4f, new Color(4.4f, 4.5f, 4.0f), new Color(0.15f, 0.20f, 0.25f), new Color(0.13f, 0.12f, 0.12f));
         kit.Place("Assets/Levels/Staff Floor.asset", Surface);
+        deck.lamps.AddRange(kit.lamps);
+        deck.Bake(new Vector3(0, Top - 0.3f, 0), Hole - 0.4f, new Color(4.4f, 4.5f, 4.0f), new Color(0.15f, 0.20f, 0.25f), new Color(0.13f, 0.12f, 0.12f));
+        deck.Place("Assets/Levels/Lift.asset", Surface);
+        foreach (Transform part in lift.GetComponentsInChildren<Transform>(true)) part.gameObject.isStatic = false; // it moves
         Debug.Log("Staff Floor corners: " + kit.Corners);
 
         Air(room.transform);
@@ -89,12 +96,13 @@ public static class StaffFloorBuilder
         kit.cell = 0.8f;
         Slab("Floor", new Vector3(0, -0.5f, 0), new Vector3(46, 1, 46));
 
-        // The lift platform in the middle, with a striped edge
+        // The ring round the lift, with a striped edge, and the dark pit under the deck
         for (int s = 0; s < Sides * 2; s++)
         {
             float a = s * 0.5f - 0.25f, b = a + 0.5f;
             kit.Quad("metal", Out(a, 4.1f, 0.0f), Out(b, 4.1f, 0f), Out(b, 4.62f, 0f), Out(a, 4.62f, 0f), Vector3.up, s % 2 == 0 ? mustard : steel * 0.5f);
-            kit.Quad("metal", Vector3.zero, Out(a, 4.1f, 0f), Out((a + b) * 0.5f, 4.1f, 0f), Out(b, 4.1f, 0f), Vector3.up, kit.Vary(steel, 0.08f));
+            kit.Quad("metal", Out(a, Deck2, 0f), Out(b, Deck2, 0f), Out(b, 4.1f, 0f), Out(a, 4.1f, 0f), Vector3.up, kit.Vary(steel, 0.08f));
+            kit.Triangle("metal", Vector3.zero, Out(a, Deck2, 0f), Out(b, Deck2, 0f), Vector3.up, steel * 0.12f);
         }
 
         for (int s = 0; s < Sides; s++)
@@ -342,20 +350,13 @@ public static class StaffFloorBuilder
         Mushroom(Out(12.6f, 8.6f, 0), 1.1f, 6); Mushroom(Out(13.1f, 7.4f, 0), 0.6f, -7);
         Mushroom(Out(15.6f, 14f, 0), 1.0f, 4); Mushroom(Out(10.9f, 18f, 0), 1.2f, 3); Mushroom(Out(7.6f, 13.6f, 0), 0.9f, -5);
 
-        // Moss under the open shaft, and in patches where the roots come down
-        void Mound(Vector3 at, float wide, float tall)
-        {
-            GameObject body = kit.Spin("leaf", at, Quaternion.Euler(0, kit.Rand(0, 360), 0), new[] { new Vector2(wide, -0.05f), new Vector2(wide * 0.82f, tall * 0.45f), new Vector2(wide * 0.45f, tall * 0.9f), new Vector2(0.02f, tall) }, 11, k => kit.Vary(moss, 0.14f), 0.1f);
-            ShapeKit.Feel(body, MoveSurface.Sound.Soft);
-        }
-        Mound(new Vector3(0.4f, 0, 0.6f), 2.3f, 0.5f); Mound(new Vector3(-1.8f, 0, -0.8f), 1.2f, 0.28f); Mound(new Vector3(2.4f, 0, -1.2f), 0.9f, 0.22f);
+        // Moss in patches where the roots come down
         foreach (float land in new[] { 38f, 97f, 142f, 231f, 303f })
         {
             Vector3 at = Quaternion.Euler(0, land + 6f, 0) * new Vector3(0, 0, 11.6f);
             Mound(at, kit.Rand(1.0f, 1.6f), 0.2f);
             for (int i = 0; i < 5; i++) Tuft(at + Flat(1.7f), kit.Rand(0.35f, 0.7f));
         }
-        for (int i = 0; i < 16; i++) Tuft(new Vector3(0, 0, 0) + Flat(3.6f), kit.Rand(0.3f, 0.75f));
         for (int i = 0; i < 26; i++) Tuft(Out(kit.Rand(0, 16), kit.Rand(18.6f, 19.5f), 0), kit.Rand(0.25f, 0.6f));
 
         // Leaves in the shaft and along the high roots
@@ -368,6 +369,49 @@ public static class StaffFloorBuilder
         for (int s = 0; s < Sides; s++) if (kit.Rand(0, 1) < 0.7f) Vine(Out(s + kit.Rand(-0.3f, 0.3f), Hole - 0.1f, Roof - 0.05f), kit.Rand(0.7f, 2.2f));
         for (int i = 0; i < 12; i++) Vine(Out(kit.Rand(0, 16), kit.Rand(8f, 19f), Roof - 0.02f), kit.Rand(0.5f, 1.4f));
         for (int i = -3; i <= 3; i++) if (i != 0) Vine(Out(i + kit.Rand(-0.3f, 0.3f), DeckIn - 0.1f, Deck - 0.3f), kit.Rand(0.4f, 1.1f));
+    }
+
+    static void Mound(Vector3 at, float wide, float tall)
+    {
+        GameObject body = kit.Spin("leaf", at, Quaternion.Euler(0, kit.Rand(0, 360), 0), new[] { new Vector2(wide, -0.05f), new Vector2(wide * 0.82f, tall * 0.45f), new Vector2(wide * 0.45f, tall * 0.9f), new Vector2(0.02f, tall) }, 11, k => kit.Vary(moss, 0.14f), 0.1f);
+        ShapeKit.Feel(body, MoveSurface.Sound.Soft);
+    }
+
+    // The part of the lift that goes up: a round deck with moss on it, and a rail nobody sees that stops people falling off.
+    static ShapeKit LiftDeck()
+    {
+        var body = new GameObject("Lift");
+        body.transform.SetParent(GameObject.Find("Room").transform, false);
+        lift = body.AddComponent<Lift>();
+        ShapeKit main = kit;
+        kit = new ShapeKit(body.transform) { cell = 0.5f };
+        const float up = 0.04f;
+        for (int s = 0; s < Sides * 2; s++)
+        {
+            float a = s * 0.5f - 0.25f, b = a + 0.5f;
+            kit.Quad("metal", Out(a, 2.4f, up), Out(b, 2.4f, up), Out(b, Deck2, up), Out(a, Deck2, up), Vector3.up, s % 2 == 0 ? mustard : steel * 0.5f);
+            kit.Quad("metal", Out(a, Deck2, up), Out(b, Deck2, up), Out(b, Deck2, up - 0.3f), Out(a, Deck2, up - 0.3f), Out(s * 0.5f, 1f, 0f), steel * 0.6f);
+            kit.Triangle("metal", new Vector3(0, up, 0), Out(a, 2.4f, up), Out(b, 2.4f, up), Vector3.up, kit.Vary(steel, 0.08f));
+            kit.Triangle("metal", new Vector3(0, up - 0.3f, 0), Out(a, Deck2, up - 0.3f), Out(b, Deck2, up - 0.3f), Vector3.down, steel * 0.5f);
+        }
+        GameObject plate = kit.Spin("metal", new Vector3(0, up - 0.02f, 0), Quaternion.identity, new[] { new Vector2(Deck2, -0.28f), new Vector2(Deck2, 0.018f) }, 24, k => steel * 0.6f);
+        ShapeKit.Feel(plate, MoveSurface.Sound.Metal);
+        Mound(new Vector3(0.3f, up, 0.4f), 1.7f, 0.36f); Mound(new Vector3(-1.4f, up, -0.7f), 0.95f, 0.22f); Mound(new Vector3(1.4f, up, -1.2f), 0.75f, 0.18f);
+        for (int i = 0; i < 11; i++) Tuft(Vector3.up * up + Flat(2.2f), kit.Rand(0.25f, 0.55f));
+
+        lift.rail = new GameObject("Rail");
+        lift.rail.transform.SetParent(body.transform, false);
+        for (int s = 0; s < Sides; s++)
+        {
+            var wall = new GameObject("Rail " + s);
+            wall.transform.SetParent(lift.rail.transform, false);
+            wall.transform.SetPositionAndRotation(Out(s, Deck2 + 0.1f, 1.5f), Turn(s));
+            wall.AddComponent<BoxCollider>().size = new Vector3(Width(Deck2) + 0.15f, 3f, 0.2f);
+        }
+        lift.rail.SetActive(false);
+        ShapeKit made = kit;
+        kit = main;
+        return made;
     }
 
     static Vector3 Flat(float r) { float a = kit.Rand(0, 6.283f), d = Mathf.Sqrt(kit.Rand(0, 1)) * r; return new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d); }
@@ -488,6 +532,7 @@ public static class StaffFloorBuilder
 
         var hunt = new GameObject("Hunt").AddComponent<Hunt>();
         hunt.picker = picker;
+        hunt.lift = lift;
         hunt.online = Object.FindAnyObjectByType<Online>();
         hunt.markMaterial = mark;
         hunt.lampOff = dead;

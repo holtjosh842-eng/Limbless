@@ -9,6 +9,7 @@ public class MonsterPicker : MonoBehaviour
     public ArmLocomotion body;
     public Monster[] monsters;
     public TextMesh sign;
+    [Tooltip("Your own body when you aren't a monster.")] public RodBody self;
     [System.NonSerialized] public string note = "";
     /// <summary>Shown instead of the usual text, during a hunt.</summary>
     [System.NonSerialized] public string headline;
@@ -43,6 +44,7 @@ public class MonsterPicker : MonoBehaviour
         if (Current) Current.SetActive(false);
         Current = index >= 0 && index < monsters.Length ? monsters[index] : null;
         if (Current) Current.SetActive(true);
+        if (self) self.gameObject.SetActive(!Current);
         WriteSign();
     }
 

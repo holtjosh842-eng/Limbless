@@ -172,6 +172,10 @@ public static class GymBuilder
         picker.body = body;
         picker.monsters = new Monster[] { lope, gutter, tonne, scrap };
 
+        SurvivorLook self = Gorilla("Own Body", rig.transform, body.head, body.left.visual, body.right.visual, true);
+        self.me = true;
+        picker.self = self;
+
         var twin = new GameObject("Reflection").AddComponent<MirrorTwin>();
         twin.picker = picker;
         twin.mirrorZ = -20f;
@@ -190,6 +194,11 @@ public static class GymBuilder
             ScrapBody("Scrap Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false)
         };
 
+        SurvivorLook reflection = Gorilla("Gorilla Reflection", twin.transform, twin.head, twin.left, twin.right, false);
+        reflection.me = true;
+        reflection.gameObject.SetActive(false);
+        twin.self = reflection;
+
         var sign = new GameObject("Sign").AddComponent<TextMesh>();
         sign.transform.position = new Vector3(0, 7.6f, 19.9f);
         sign.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -206,16 +215,28 @@ public static class GymBuilder
             var runner = new GameObject("Runner").AddComponent<Runner>();
             runner.transform.position = new Vector3(-5 + i * 5, 0, 5);
             runner.picker = picker;
-            runner.suit = suit;
-            runner.skin = skin;
-            runner.glove = glove;
-            Dress(runner);
+            runner.head = Child(runner.transform, "Head Point");
+            runner.handL = Child(runner.transform, "Left Point");
+            runner.handR = Child(runner.transform, "Right Point");
+            runner.look = Gorilla("Gorilla", runner.transform, runner.head, runner.handL, runner.handR, false);
+            runner.look.size = 1.6f;
+            runner.look.spine = runner.transform;
         }
     }
 
-    static void Dress(Runner w) => (w.dark, w.white, w.headMesh, w.bodyMesh, w.bootMesh, w.gloveLeft, w.gloveRight) = (Plain("Dark", new Color(0.13f, 0.13f, 0.16f)), Plain("White", new Color(0.93f, 0.90f, 0.82f)), WorkerShapes.Head, WorkerShapes.Body, WorkerShapes.Boot, Gloves.Get(true), Gloves.Get(false));
+    static Material Fur => Plain("Fur", new Color(0.33f, 0.25f, 0.21f));
+    static Material Hide => Plain("Hide", new Color(0.58f, 0.47f, 0.43f));
 
-    static void Dress(SurvivorLook w) => (w.dark, w.white, w.headMesh, w.bodyMesh, w.bootMesh, w.gloveLeft, w.gloveRight) = (Plain("Dark", new Color(0.13f, 0.13f, 0.16f)), Plain("White", new Color(0.93f, 0.90f, 0.82f)), WorkerShapes.Head, WorkerShapes.Body, WorkerShapes.Boot, Gloves.Get(true), Gloves.Get(false));
+    /// <summary>A gorilla that follows a head and two hands.</summary>
+    static SurvivorLook Gorilla(string name, Transform parent, Transform head, Transform left, Transform right, bool own)
+    {
+        Material suit = Plain("Suit", new Color(0.25f, 0.42f, 0.62f));
+        var look = Look<SurvivorLook>(name, parent, head, left, right, suit, suit, own);
+        (look.suit, look.skin, look.fur, look.dark, look.white, look.trim) = (suit, Hide, Fur, Plain("Dark", new Color(0.13f, 0.13f, 0.16f)), Plain("White", new Color(0.93f, 0.90f, 0.82f)), Plain("Trim", new Color(0.88f, 0.60f, 0.16f)));
+        (look.headMesh, look.bodyMesh, look.limbMesh, look.footMesh, look.handLeft, look.handRight) = (GorillaShapes.Head, GorillaShapes.Body, GorillaShapes.Limb, GorillaShapes.Foot, GorillaShapes.Hand(true), GorillaShapes.Hand(false));
+        look.gameObject.SetActive(true);
+        return look;
+    }
 
     public static Material Plain(string name, Color color)
     {
@@ -260,10 +281,10 @@ public static class GymBuilder
         hand.tracked.SetParent(rig, false);
         hand.tracked.localPosition = new Vector3(x, -0.3f, 0.25f);
         var ball = new GameObject(side + " Glove", typeof(MeshFilter), typeof(MeshRenderer));
-        ball.GetComponent<MeshFilter>().sharedMesh = Gloves.Get(x < 0f);
+        ball.GetComponent<MeshFilter>().sharedMesh = GorillaShapes.Hand(x < 0f);
         ball.transform.SetParent(rig, false);
         ball.transform.position = hand.tracked.position;
-        ball.GetComponent<Renderer>().sharedMaterials = new[] { glove, Mat("Suit", new Color(0.25f, 0.42f, 0.62f)) };
+        ball.GetComponent<Renderer>().sharedMaterials = new[] { Hide, Fur };
         hand.visual = ball.transform;
     }
 
@@ -288,12 +309,8 @@ public static class GymBuilder
         player.head = Synced(person.transform, "Head");
         player.left = Synced(person.transform, "Left");
         player.right = Synced(person.transform, "Right");
-        var survivor = Look<SurvivorLook>("Survivor", person.transform, player.head, player.left, player.right, suit, wire, false);
-        survivor.suit = suit;
-        survivor.skin = skin;
-        survivor.glove = glove;
-        Dress(survivor);
-        player.survivor = survivor;
+        player.survivor = Gorilla("Survivor", person.transform, player.head, player.left, player.right, false);
+        player.survivor.gameObject.SetActive(false);
         var tonne = Look<TonneLook>("Tonne", person.transform, player.head, player.left, player.right, rust, eye, false);
         tonne.concrete = concrete;
         tonne.core = core;
@@ -419,6 +436,7 @@ public static class GymBuilder
         var sync = part.gameObject.AddComponent<NetworkTransform>();
         sync.AuthorityMode = NetworkTransform.AuthorityModes.Owner;
         sync.SyncScaleX = sync.SyncScaleY = sync.SyncScaleZ = false;
+        sync.InLocalSpace = true; // the parent rides the lift
         sync.UseQuaternionSynchronization = true;
         sync.UseUnreliableDeltas = true;
         return part;

@@ -6,6 +6,7 @@ public class MirrorTwin : MonoBehaviour
 {
     public MonsterPicker picker;
     [Tooltip("One per monster, in the picker's order.")] public RodBody[] looks;
+    [Tooltip("When you aren't a monster.")] public RodBody self;
     public Transform head, left, right;
     public float mirrorZ;
     public float showWithin = 9f;
@@ -25,7 +26,9 @@ public class MirrorTwin : MonoBehaviour
             looks[i].jolt = picker.monsters[i].look.jolt;
             looks[i].surface = new Vector3(surface.x, surface.y, -surface.z);
         }
-        if (!near || !picker.Current) return;
+        bool plain = near && !picker.Current;
+        if (self.gameObject.activeSelf != plain) self.gameObject.SetActive(plain);
+        if (!near) return;
         Flip(body.head, head);
         // A reflection's right hand is your left, or its arms would cross.
         Flip(body.left.visual, right);

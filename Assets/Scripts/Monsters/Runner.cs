@@ -6,8 +6,8 @@ public class Runner : MonoBehaviour
     public static readonly System.Collections.Generic.List<Runner> All = new System.Collections.Generic.List<Runner>();
 
     public MonsterPicker picker;
-    public Material suit, skin, glove, dark, white;
-    public Mesh headMesh, bodyMesh, bootMesh, gloveLeft, gloveRight;
+    [Tooltip("The gorilla, and the three points it follows.")] public SurvivorLook look;
+    public Transform head, handL, handR;
     public float strollSpeed = 1.4f, runSpeed = 4.1f, scareDistance = 7f, catchDistance = 0.95f;
     [Tooltip("Seconds of running before it trips, and how long the trip slows it.")] public float stamina = 3.5f, trip = 1.1f;
     public float roomHalf = 18.5f;
@@ -21,13 +21,15 @@ public class Runner : MonoBehaviour
     [System.NonSerialized] public Vector3? goal;
     public float jogSpeed = 2.4f;
     /// <summary>Where it holds a core.</summary>
-    public Vector3 CarryPoint => handR ? (handL.position + handR.position) * 0.5f + transform.forward * 0.15f : transform.position + Vector3.up;
+    public Vector3 CarryPoint => (handL.position + handR.position) * 0.5f;
+    /// <summary>Holding a core, so it walks on its feet.</summary>
+    [System.NonSerialized] public bool carrying;
+    bool riding;
 
     /// <summary>Lying on the floor after a slam.</summary>
     public bool Down => floored > 0f;
     AudioSource voice;
     AudioClip whistle;
-    Transform footL, footR, handL, handR;
 
     void OnEnable() => All.Add(this);
     void OnDisable() => All.Remove(this);
@@ -46,9 +48,16 @@ public class Runner : MonoBehaviour
         transform.position = new Vector3(0, -40, 0);
     }
 
+    /// <summary>Goes up with the lift and stops walking.</summary>
+    public void Ride(float up)
+    {
+        riding = true;
+        transform.position += Vector3.up * up;
+    }
+
     public void PutAt(Vector3 place)
     {
-        out_ = false;
+        out_ = riding = carrying = false;
         falling = -1f;
         floored = tripping = tired = think = 0f;
         goal = null;
@@ -60,7 +69,8 @@ public class Runner : MonoBehaviour
     public void ComeBack()
     {
         goal = null;
-        if (out_ || falling >= 0f) PutSomewhere();
+        carrying = false;
+        if (out_ || riding || falling >= 0f) PutSomewhere();
     }
 
     public void FallAway()
@@ -77,23 +87,6 @@ public class Runner : MonoBehaviour
         voice.spatialBlend = 1f;
         voice.minDistance = 3f;
         whistle = Synth.Make("Whistle", 0.7f, t => Mathf.Sin(2f * Mathf.PI * (1100f * t - 620f * t * t)) * 0.4f);
-        Part(bodyMesh, new Vector3(0, 0.62f, 0), 1.25f, suit, glove, dark);
-        Part(headMesh, new Vector3(0, 1.16f, 0.01f), 1.3f, skin, glove, dark, white);
-        handL = Part(gloveLeft, new Vector3(-0.34f, 0.8f, 0), 1.5f, glove, suit);
-        handR = Part(gloveRight, new Vector3(0.34f, 0.8f, 0), 1.5f, glove, suit);
-        footL = Part(bootMesh, new Vector3(-0.12f, 0.08f, 0), 1.05f, dark, glove);
-        footR = Part(bootMesh, new Vector3(0.12f, 0.08f, 0), 1.05f, dark, glove);
-    }
-
-    Transform Part(Mesh mesh, Vector3 at, float size, params Material[] materials)
-    {
-        var part = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
-        part.transform.SetParent(transform, false);
-        part.transform.localPosition = at;
-        part.transform.localScale = Vector3.one * size;
-        part.GetComponent<MeshFilter>().sharedMesh = mesh;
-        part.GetComponent<Renderer>().sharedMaterials = materials;
-        return part.transform;
     }
 
     void Update()
@@ -101,6 +94,7 @@ public class Runner : MonoBehaviour
         float dt = Time.deltaTime;
         if (out_) return;
         if (falling >= 0f) { Fall(dt); return; }
+        if (riding) { Walk(0f, false); return; }
 
         bool threat = Hunt.Threat(picker, out Vector3 danger, out float loud);
         Vector3 away = transform.position - danger;
@@ -139,15 +133,7 @@ public class Runner : MonoBehaviour
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(heading) * Quaternion.Euler(Down ? 85f : tripping > 0f ? 40f : 0f, 0f, 0f), dt * 10f);
 
         step += dt * speed * 3.2f;
-        float swing = Mathf.Sin(step) * (scared ? 0.26f : 0.13f);
-        footL.localPosition = new Vector3(-0.12f, 0.08f + Mathf.Max(0f, -Mathf.Cos(step)) * 0.07f * Mathf.Min(1f, speed), swing);
-        footR.localPosition = new Vector3(0.12f, 0.08f + Mathf.Max(0f, Mathf.Cos(step)) * 0.07f * Mathf.Min(1f, speed), -swing);
-        // panicking runners wave their gloves over their heads
-        float arms = scared ? 1.55f : 0.8f;
-        handL.localPosition = new Vector3(-0.36f, arms, -swing);
-        handR.localPosition = new Vector3(0.36f, arms, swing);
-        Quaternion hang = Quaternion.Euler(scared ? -70f : 65f, 0f, 0f);
-        handL.localRotation = handR.localRotation = hang;
+        Walk(speed, scared);
 
         Monster monster = picker.Current;
         if (!monster || (Hunt.On && !Hunt.Here.Playing)) return;
@@ -155,6 +141,26 @@ public class Runner : MonoBehaviour
         bool near = new Vector2(gap.x, gap.z).magnitude < catchDistance + monster.ExtraReach && Mathf.Abs(gap.y + 0.8f) < 1.2f;
         if (near || Touched(picker.body.left) || Touched(picker.body.right)) Catch(monster);
     }
+
+    // Knuckle-walking: one hand after the other when calm, both together when it runs for its life.
+    void Walk(float speed, bool scared)
+    {
+        float run = Mathf.Min(1f, speed), bob = Mathf.Sin(step * 2f) * 0.02f * run;
+        head.localPosition = new Vector3(0, 0.9f + bob + (carrying ? 0.1f : 0f), 0.24f);
+        head.localRotation = Quaternion.Euler(scared ? -8f + Mathf.Sin(step) * 8f : 4f, scared ? 0f : Mathf.Sin(Time.time * 0.9f + GetInstanceSeed()) * 22f, 0f);
+        for (int i = 0; i < 2; i++)
+        {
+            float s = i == 0 ? -1f : 1f, at = step + (scared ? i * 0.5f : i * Mathf.PI);
+            Transform hand = i == 0 ? handL : handR;
+            hand.localPosition = carrying ? new Vector3(0.13f * s, 0.58f + bob, 0.66f)
+                : new Vector3(0.32f * s, 0.07f + Mathf.Max(0f, -Mathf.Cos(at)) * 0.2f * run, 0.42f + Mathf.Sin(at) * (scared ? 0.32f : 0.2f) * run);
+            hand.localRotation = carrying ? Quaternion.Euler(-10f, 0f, 75f * s) : Quaternion.Euler(12f, 0f, 0f);
+        }
+    }
+
+    float seed;
+    // So they don't all look round at the same moment
+    float GetInstanceSeed() => seed == 0f ? seed = Random.Range(1f, 9f) : seed;
 
     bool Touched(ArmLocomotion.Hand hand)
     {

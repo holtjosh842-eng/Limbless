@@ -177,6 +177,19 @@ public class ArmLocomotion : MonoBehaviour
         Restart();
     }
 
+    /// <summary>Moves the player along with something they are standing on.</summary>
+    public void Carry(Vector3 by)
+    {
+        if (!started) Restart();
+        transform.position += by;
+        lastHead += by;
+        foreach (Hand hand in new[] { left, right })
+        {
+            hand.position += by;
+            if (hand.visual) hand.visual.position = hand.position;
+        }
+    }
+
     void Restart()
     {
         started = true;
