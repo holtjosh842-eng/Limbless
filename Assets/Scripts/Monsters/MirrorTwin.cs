@@ -21,12 +21,15 @@ public class MirrorTwin : MonoBehaviour
             bool show = near && picker.monsters[i] == picker.Current;
             if (looks[i].gameObject.activeSelf != show) looks[i].gameObject.SetActive(show);
             Vector3 surface = picker.monsters[i].look.surface;
+            looks[i].power = picker.monsters[i].look.power;
+            looks[i].jolt = picker.monsters[i].look.jolt;
             looks[i].surface = new Vector3(surface.x, surface.y, -surface.z);
         }
         if (!near || !picker.Current) return;
         Flip(body.head, head);
-        Flip(body.left.visual, left);
-        Flip(body.right.visual, right);
+        // A reflection's right hand is your left, or its arms would cross.
+        Flip(body.left.visual, right);
+        Flip(body.right.visual, left);
     }
 
     void Flip(Transform from, Transform to)

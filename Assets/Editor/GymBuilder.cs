@@ -130,6 +130,7 @@ public static class GymBuilder
         Material wire = Mat("Wire", new Color(0.07f, 0.07f, 0.09f)), eye = Mat("Eye", new Color(1f, 0.93f, 0.70f));
         wire.SetTexture("_BaseMap", null);
         eye.SetTexture("_BaseMap", null);
+        eye.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeDirectEmission; // without this URP switches the glow off
         eye.EnableKeyword("_EMISSION");
         eye.SetColor("_EmissionColor", new Color(1.6f, 1.4f, 0.9f));
         Material suit = Mat("Suit", new Color(0.25f, 0.42f, 0.62f)), skin = Mat("Skin", new Color(0.86f, 0.68f, 0.52f));
@@ -145,15 +146,19 @@ public static class GymBuilder
         gutter.body = body;
         gutter.arms = 1.5f;
         gutter.look = Look<GutterLook>("Gutter Body", rig.transform, body.head, body.left.visual, body.right.visual, wire, eye, true);
-        Material stone = Mat("Stone", new Color(0.46f, 0.44f, 0.42f)), iron = Mat("Iron", new Color(0.20f, 0.13f, 0.11f));
-        stone.SetTexture("_BaseMap", null);
-        iron.SetTexture("_BaseMap", null);
+        Material concrete = Mat("Concrete", new Color(0.50f, 0.49f, 0.46f)), rust = Mat("Rust", new Color(0.42f, 0.19f, 0.09f)), core = Mat("Core", new Color(0.09f, 0.05f, 0.04f));
+        foreach (Material m in new[] { concrete, rust, core }) m.SetTexture("_BaseMap", null);
+        core.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeDirectEmission;
+        core.EnableKeyword("_EMISSION");
+        core.SetColor("_EmissionColor", new Color(0.12f, 0.04f, 0.01f));
         ShockwaveMaterial();
         var tonne = rig.AddComponent<Tonne>();
         tonne.body = body;
         tonne.arms = 1.6f;
-        var tonneLook = Look<TonneLook>("Tonne Body", rig.transform, body.head, body.left.visual, body.right.visual, stone, eye, true);
-        tonneLook.iron = iron;
+        var tonneLook = Look<TonneLook>("Tonne Body", rig.transform, body.head, body.left.visual, body.right.visual, rust, eye, true);
+        tonneLook.concrete = concrete;
+        tonneLook.core = core;
+        tonneLook.hat = glove;
         tonne.look = tonneLook;
         var picker = rig.AddComponent<MonsterPicker>();
         picker.body = body;
@@ -165,8 +170,10 @@ public static class GymBuilder
         twin.head = Child(twin.transform, "Head");
         twin.left = Child(twin.transform, "Left");
         twin.right = Child(twin.transform, "Right");
-        var tonneTwin = Look<TonneLook>("Tonne Reflection", twin.transform, twin.head, twin.left, twin.right, stone, eye, false);
-        tonneTwin.iron = iron;
+        var tonneTwin = Look<TonneLook>("Tonne Reflection", twin.transform, twin.head, twin.left, twin.right, rust, eye, false);
+        tonneTwin.concrete = concrete;
+        tonneTwin.core = core;
+        tonneTwin.hat = glove;
         twin.looks = new RodBody[]
         {
             Look<LopeLook>("Lope Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false),

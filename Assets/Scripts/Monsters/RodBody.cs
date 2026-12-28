@@ -11,6 +11,9 @@ public abstract class RodBody : MonoBehaviour
     /// <summary>Which way the surface it is on faces: up on a floor, down on a ceiling.</summary>
     [System.NonSerialized] public Vector3 surface = Vector3.up;
 
+    /// <summary>0 to 1: how ready its big move is, and how hard it just hit. For bodies that show it.</summary>
+    [System.NonSerialized] public float power, jolt;
+
     readonly List<Transform> rods = new List<Transform>();
     int used;
     protected bool placed;

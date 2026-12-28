@@ -36,7 +36,7 @@ public class Tonne : Monster
     {
         base.Awake();
         step = Synth.Make("Heavy Step", 0.35f, t => Mathf.Sin(2f * Mathf.PI * (38f * t + 2.5f * (1f - Mathf.Exp(-t * 30f)))) * Mathf.Exp(-t * 11f) + (Mathf.PerlinNoise(t * 400f, 5f) - 0.5f) * 0.5f * Mathf.Exp(-t * 25f));
-        ready = Synth.Make("Steam", 0.4f, t => (Mathf.PerlinNoise(t * 4000f, 2f) - 0.5f) * 0.9f * Mathf.Sin(Mathf.PI * t / 0.4f));
+        ready = Synth.Make("Grind", 0.5f, t => (Mathf.PerlinNoise(t * 600f, 2f) - 0.5f) * 2.4f * Mathf.PerlinNoise(t * 45f, 6f) * Mathf.Sin(Mathf.PI * t / 0.5f));
         boom = Synth.Make("Slam", 0.9f, t => Mathf.Sin(2f * Mathf.PI * (30f * t + 4f * (1f - Mathf.Exp(-t * 18f)))) * 1.2f * Mathf.Exp(-t * 5f) + (Mathf.PerlinNoise(t * 700f, 9f) - 0.5f) * 1.4f * Mathf.Exp(-t * 9f));
     }
 
@@ -60,6 +60,7 @@ public class Tonne : Monster
         else body.bodyLength = normalLength;
         body.stride = on ? heavyStride : 1f;
         body.heavy = on;
+        if (look) look.power = look.jolt = 0f;
         Raised = false;
         raise = swing = Cooling = offLeft = offRight = 0f;
         landedLeft = landedRight = 99f;
@@ -73,6 +74,9 @@ public class Tonne : Monster
         Land(body.left, ref landedLeft, ref offLeft, dt, XRNode.LeftHand);
         Land(body.right, ref landedRight, ref offRight, dt, XRNode.RightHand);
         WatchForSlam(dt);
+        if (!look) return;
+        look.power = Mathf.MoveTowards(look.power, Raised ? 1f : 0f, dt * 5f);
+        look.jolt = Mathf.MoveTowards(look.jolt, 0f, dt * 2f);
     }
 
     void Land(ArmLocomotion.Hand hand, ref float since, ref float off, float dt, XRNode node)
@@ -127,6 +131,7 @@ public class Tonne : Monster
         Raised = false;
         Cooling = cooldown;
         Slams++;
+        if (look) look.jolt = 1f;
         Play(boom, 1f, 1f);
         Buzz(XRNode.LeftHand, 1f, 0.35f);
         Buzz(XRNode.RightHand, 1f, 0.35f);
