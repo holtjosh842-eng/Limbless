@@ -23,3 +23,7 @@
 *.unitypackage
 sysinfo.txt
 crashlytics-build.properties
+
+# Made and removed by Netcode during builds
+/Assets/netcode-build-assets-temp/
+/Assets/netcode-build-assets-temp.meta
