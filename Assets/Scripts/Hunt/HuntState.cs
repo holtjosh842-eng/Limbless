@@ -4,7 +4,8 @@ using UnityEngine;
 
 public enum Role : byte { None, Survivor, Monster, Caught, Scrap, Escaped, Held }
 public enum HuntPhase : byte { Off, Ready, Play, Lift, Over }
-public enum HuntResult : byte { None, Escaped, AllCaught, TimeUp, LiftEmpty, MonsterLeft }
+public enum HuntResult : byte { None, Escaped, AllCaught, TimeUp, LiftEmpty, MonsterLeft, Lasted, AllTurned }
+public enum HuntMode : byte { Cores, Infection }
 
 /// <summary>One power core: lying about, in someone's hand, or in its socket.</summary>
 public struct CoreState : INetworkSerializeByMemcpy, IEquatable<CoreState>
@@ -21,6 +22,7 @@ public struct HuntState : INetworkSerializeByMemcpy, IEquatable<HuntState>
 {
     public HuntPhase phase;
     public HuntResult result;
+    public HuntMode mode;
     public byte needed, choiceA, choiceB, escaped;
     public int round, monster;
     public double ends;
@@ -34,6 +36,6 @@ public struct HuntState : INetworkSerializeByMemcpy, IEquatable<HuntState>
 
     public int Placed => (a.state == CoreState.Placed ? 1 : 0) + (b.state == CoreState.Placed ? 1 : 0) + (c.state == CoreState.Placed ? 1 : 0);
 
-    public bool Equals(HuntState o) => phase == o.phase && result == o.result && needed == o.needed && choiceA == o.choiceA && choiceB == o.choiceB
+    public bool Equals(HuntState o) => phase == o.phase && result == o.result && mode == o.mode && needed == o.needed && choiceA == o.choiceA && choiceB == o.choiceB
         && escaped == o.escaped && round == o.round && monster == o.monster && ends == o.ends && a.Equals(o.a) && b.Equals(o.b) && c.Equals(o.c);
 }

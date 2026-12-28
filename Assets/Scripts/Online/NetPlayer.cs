@@ -175,6 +175,7 @@ public class NetPlayer : NetworkBehaviour
         for (int i = 0; i < looks.Length; i++) looks[i].gameObject.SetActive(known && i == body);
         if (body < 0) return;
         RodBody look = looks[body];
+        if (look is LopeLook ape) ape.hat = Hunt.Here ? Hunt.Here.HatOf(this) : -1;
         look.surface = Vector3.Slerp(look.surface, surface.Value, 1f - Mathf.Exp(-Time.deltaTime * 8f));
         look.power = Mathf.MoveTowards(look.power, ready.Value ? 1f : 0f, Time.deltaTime * 5f);
         look.jolt = Mathf.MoveTowards(look.jolt, 0f, Time.deltaTime * 2f);
@@ -270,6 +271,28 @@ public class NetPlayer : NetworkBehaviour
         Hunt.Here.Taken((int)OwnerClientId, by, leftHand);
     }
 
+    /// <summary>Host only: a saw went through this person.</summary>
+    public void Sliced(int first, int second) => SlicedRpc((byte)first, (byte)second, head.position, head.rotation, left.position, left.rotation, right.position, right.rotation);
+
+    [Rpc(SendTo.Everyone)]
+    void SlicedRpc(byte first, byte second, Vector3 at, Quaternion turn, Vector3 leftAt, Quaternion leftTurn, Vector3 rightAt, Quaternion rightTurn)
+    {
+        if (!Hunt.Here) return;
+        survivor.hat = slot.Value;
+        Remains.Drop(survivor, (int)OwnerClientId, new Remains.Pose { head = at, headTurn = turn, left = leftAt, leftTurn = leftTurn, right = rightAt, rightTurn = rightTurn }, survivor.size, Colour);
+        Hunt.Here.Sliced((int)OwnerClientId, first, second);
+        if (!IsOwner) return;
+        Monster.Buzz(XRNode.LeftHand, 1f, 0.5f);
+        Monster.Buzz(XRNode.RightHand, 1f, 0.5f);
+    }
+
+    [Rpc(SendTo.Server)]
+    public void CutRpc(int who, RpcParams info = default)
+    {
+        if (!Mine_(info) || monster.Value != Hunt.SplutterBody || !ready.Value) return;
+        if ((Hunt.Here.HeadOf(who) - head.position).magnitude < 4f) Hunt.Here.Cut(who, (int)OwnerClientId);
+    }
+
     [Rpc(SendTo.Everyone)]
     public void FreedRpc(Vector3 at, Vector3 speed) { if (Hunt.Here) Hunt.Here.Freed((int)OwnerClientId, at, speed); }
 
@@ -297,7 +320,7 @@ public class NetPlayer : NetworkBehaviour
     bool Mine_(RpcParams info) => info.Receive.SenderClientId == OwnerClientId && Hunt.Here;
 
     [Rpc(SendTo.Server)]
-    public void StartHuntRpc(RpcParams info = default) { if (Mine_(info)) Hunt.Here.Begin(); }
+    public void StartHuntRpc(byte mode, RpcParams info = default) { if (Mine_(info)) Hunt.Here.Begin((HuntMode)mode); }
 
     [Rpc(SendTo.Server)]
     public void GrabCoreRpc(byte core, bool leftHand, RpcParams info = default) { if (Mine_(info)) Hunt.Here.Grab((int)OwnerClientId, core, leftHand); }

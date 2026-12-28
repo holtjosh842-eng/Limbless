@@ -571,16 +571,23 @@ public static partial class StaffFloorBuilder
             Out(6.9f, 15.5f, 0.14f), Out(8.4f, 16.6f, 0.14f), Out(11.4f, 16.4f, 0.14f), Out(13.7f, 16.6f, 0.14f), Out(5f, 14f, 0.14f)
         };
 
-        // The computer monster
-        var bot = new GameObject("Hunt Bot").AddComponent<HuntBot>();
+        // The computer monster, and three more for workers who get infected
+        hunt.bots = new HuntBot[4];
+        for (int i = 0; i < hunt.bots.Length; i++)
+        {
+        var bot = new GameObject("Hunt Bot " + i).AddComponent<HuntBot>();
         bot.hunt = hunt;
+        bot.me = Hunt.Robot + i;
         bot.head = GymBuilder.Child(bot.transform, "Head");
         bot.left = GymBuilder.Child(bot.transform, "Left");
         bot.right = GymBuilder.Child(bot.transform, "Right");
         LopeLook lope = GymBuilder.LopeBody("Lope", bot.transform, bot.head, bot.left, bot.right, false);
         lope.size = 1.4f; // the computer's one looms over you
         bot.look = lope;
-        hunt.bot = bot;
+        bot.sawLook = GymBuilder.SplutterBody("Splutter", bot.transform, bot.head, bot.left, bot.right, GymBuilder.Plain("Wire", new Color(0.07f, 0.07f, 0.09f)), false);
+        bot.sawLook.size = 1.4f;
+        hunt.bots[i] = bot;
+        }
 
         // Wrist display and messages
         Material back = GymBuilder.Plain("Board", new Color(0.12f, 0.13f, 0.16f));
@@ -611,9 +618,13 @@ public static partial class StaffFloorBuilder
         button.pressed = lit;
         GymBuilder.Plate(button.transform, "Back", new Vector3(0, 0.72f, 0.06f), new Vector3(1.3f, 1.4f, 0.06f), back);
         GymBuilder.Plate(button.transform, "Edge", new Vector3(0, 0.72f, 0.1f), new Vector3(1.42f, 1.52f, 0.06f), frame);
-        button.plate = GymBuilder.Plate(button.transform, "Key", new Vector3(0, 0.45f, 0.015f), new Vector3(0.9f, 0.4f, 0.05f), key).transform;
-        button.label = GymBuilder.Label(button.transform, "START HUNT", new Vector3(0, 0.45f, -0.015f), 0.012f);
-        button.screen = GymBuilder.Label(button.transform, "", new Vector3(0, 1.05f, 0.025f), 0.009f);
+        button.plate = GymBuilder.Plate(button.transform, "Key", new Vector3(0, 0.62f, 0.015f), new Vector3(0.96f, 0.28f, 0.05f), key).transform;
+        button.plate2 = GymBuilder.Plate(button.transform, "Key 2", new Vector3(0, 0.28f, 0.015f), new Vector3(0.96f, 0.28f, 0.05f), key).transform;
+        button.half = new Vector2(0.48f, 0.15f);
+        button.label2 = GymBuilder.Label(button.transform, "INFECTION", new Vector3(0, 0.28f, -0.015f), 0.012f);
+        button.label2.color = new Color(1f, 0.32f, 0.25f);
+        button.label = GymBuilder.Label(button.transform, "START HUNT", new Vector3(0, 0.62f, -0.015f), 0.012f);
+        button.screen = GymBuilder.Label(button.transform, "", new Vector3(0, 1.1f, 0.025f), 0.0078f);
     }
 
     // Where workers and the computer monster can walk, worked out once here and saved.

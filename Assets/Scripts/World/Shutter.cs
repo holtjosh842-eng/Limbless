@@ -167,6 +167,16 @@ public class Shutter : MonoBehaviour
         if (picker.Current && picker.Current.Catches)
         {
             Vector3 at = transform.InverseTransformPoint(hand.position);
+            if (h == 1 && picker.Current is Splutter { Running: true })
+            {
+                // The saw goes through it in about a second, as long as the blade is in it
+                Vector3 tip = transform.InverseTransformPoint(hand.position + hand.visual.forward * Splutter.BladeTo);
+                if (!Shut || down < 1f || rest[h] > 0f || (at.z > 0f == tip.z > 0f && Mathf.Abs(tip.z) > 0.1f) || Mathf.Abs(at.x) > wide * 0.5f) return;
+                rest[h] = 0.35f;
+                Monster.Buzz(node, 1f, 0.3f);
+                AskBash(id, 1);
+                return;
+            }
             if (!Shut || down < 1f || rest[h] > 0f || fast[h] < 2f || Mathf.Abs(at.z) > 0.22f || Mathf.Abs(at.x) > wide * 0.5f || at.y > high) return;
             rest[h] = 0.35f;
             Monster.Buzz(node, 1f, 0.12f);
@@ -196,7 +206,8 @@ public class Shutter : MonoBehaviour
         if (At(body.head.position)) return true;
         foreach (NetPlayer person in NetPlayer.All) if (At(person.head.position)) return true;
         foreach (Runner runner in Runner.All) if (At(runner.transform.position + Vector3.up * 0.5f)) return true;
-        return Hunt.Here && Hunt.Here.bot.isActiveAndEnabled && At(Hunt.Here.bot.head.position);
+        if (Hunt.Here) foreach (HuntBot bot in Hunt.Here.bots) if (bot.isActiveAndEnabled && At(bot.head.position)) return true;
+        return false;
     }
 
     void Say(AudioClip clip, float loud) => AudioSource.PlayClipAtPoint(clip, transform.position + Vector3.up * 1.2f, loud);
@@ -224,7 +235,8 @@ public class Shutter : MonoBehaviour
     {
         Vector3 best = body.head.position;
         float near = picker.Current ? (best - transform.position).sqrMagnitude : 1e9f;
-        if (Hunt.Here && Hunt.Here.bot.isActiveAndEnabled && (Hunt.Here.bot.head.position - transform.position).sqrMagnitude is float a && a < near) { near = a; best = Hunt.Here.bot.head.position; }
+        if (Hunt.Here) foreach (HuntBot bot in Hunt.Here.bots)
+            if (bot.isActiveAndEnabled && (bot.head.position - transform.position).sqrMagnitude is float a && a < near) { near = a; best = bot.head.position; }
         foreach (NetPlayer person in NetPlayer.All)
             if (person.monster.Value >= 0 && (person.head.position - transform.position).sqrMagnitude is float b && b < near) { near = b; best = person.head.position; }
         return best;

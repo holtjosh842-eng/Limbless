@@ -223,7 +223,10 @@ public static class GorillaShapes
     });
 
     /// <summary>Only a chest: from the torn edge at zero up to the shoulders at 0.3. It is hollow, like an empty coat.</summary>
-    public static Mesh LopeBody => Get("Lope Body", kit =>
+    public static Mesh LopeBody => Get("Lope Body", kit => Chest(kit, false));
+    public static Mesh SplutterBody => Get("Splutter Body", kit => Chest(kit, true));
+
+    static void Chest(Sculpt kit, bool apron)
     {
         float Hollow(Vector3 p) => Egg(p, V(0, -0.02f, 0), V(0.128f, 0.17f, 0.082f));
         float Rule(Vector3 p)
@@ -236,11 +239,80 @@ public static class GorillaShapes
             float round = Mathf.Atan2(p.x, p.z), torn = 0.02f + 0.022f * Mathf.Sin(round * 5f + 1f) + 0.014f * Mathf.Sin(round * 11f);
             return Carve(Carve(d, p.y - torn, 0.008f), Hollow(p), 0.006f);
         }
-        kit.Skin(Rule, p => Color.Lerp(Grime(p, Ash), Raw, Mathf.Max(Inside(Hollow(p) - 0.004f, 0.006f), Mathf.InverseLerp(0.15f, 0.05f, p.y + 0.025f * Mathf.Sin(p.x * 60f + p.z * 45f)))),
+        Color Rubber(Vector3 p)
+        {
+            Color c = Color.Lerp(Paint("#C9A21E"), Paint("#6E5510"), Mathf.PerlinNoise(p.x * 14f + 3f, p.y * 14f));
+            float splash = Mathf.InverseLerp(0.5f, 0.58f, Mathf.PerlinNoise(p.x * 15f + 8f, p.y * 9f + 2f));
+            return Color.Lerp(c, Wet, 0.95f * splash);
+        }
+        kit.Skin(Rule, p =>
+        {
+            Color c = Color.Lerp(Grime(p, Ash), Raw, Mathf.Max(Inside(Hollow(p) - 0.004f, 0.006f), Mathf.InverseLerp(0.15f, 0.05f, p.y + 0.025f * Mathf.Sin(p.x * 60f + p.z * 45f))));
+            if (!apron || Hollow(p) < 0.004f) return c;
+            bool front = p.z > -0.03f && p.y < 0.27f && Mathf.Abs(p.x) < 0.15f, strap = Mathf.Abs(Mathf.Abs(p.x) - 0.095f) < 0.02f && p.y >= 0.2f, band = Mathf.Abs(p.y - 0.13f) < 0.016f;
+            return front || strap || band ? Rubber(p) : c;
+        },
             V(-0.31f, -0.06f, -0.18f), V(0.31f, 0.52f, 0.18f), 0.0175f, 0.6f);
         // a coat hanger hook, still stuck in its back
         Vector3 Hook(int i) { float a = i / 9f * 4.4f; return V(0, 0.33f - 0.055f * Mathf.Cos(a), -0.155f - 0.055f * Mathf.Sin(a)); }
-        for (int i = 0; i < 9; i++) kit.Lathe(Hook(i), Hook(i + 1), 6, t => Soot, 0f, (0f, -0.1f), (0.008f, 0f), (0.008f, 1f), (0f, 1.1f));
+        for (int i = 0; i < 9 && !apron; i++) kit.Lathe(Hook(i), Hook(i + 1), 6, t => Soot, 0f, (0f, -0.1f), (0.008f, 0f), (0.008f, 1f), (0f, 1.1f));
+    }
+
+    // ---- Splutter ----
+
+    static readonly Color Rust = Paint("#6B3A22"), Iron = Paint("#4B5157"), Mustard = Paint("#D09A16");
+
+    /// <summary>A bald pale head behind a welding mask. Somebody has painted a smile on it.</summary>
+    public static Mesh SplutterHead => Get("Splutter Head", kit =>
+    {
+        kit.Skin(SkullRule, p => Color.Lerp(Grime(p, Ash), Wet, 0.9f * Inside(Egg(V(Mathf.Abs(p.x), p.y, p.z), V(0.186f, 0.05f, -0.02f), V(0.033f, 0.06f, 0.041f)), 0.005f)), V(-0.23f, -0.19f, -0.24f), V(0.23f, 0.22f, 0.17f), 0.0145f, 0.6f);
+        float Mask(Vector3 p)
+        {
+            var c = V(0, -0.005f, 0.025f);
+            float shell = Egg(p, c, V(0.143f, 0.168f, 0.142f));
+            float slit = Mathf.Max(Mathf.Max(Mathf.Abs(p.x) - 0.075f, Mathf.Abs(p.y - 0.035f) - 0.019f), 0.1f - p.z);
+            return Carve(Carve(shell, p.z - 0.02f, 0.004f), slit, 0.004f);
+        }
+        kit.Skin(Mask, p =>
+        {
+            Color c = Color.Lerp(Iron, Rust, Mathf.InverseLerp(0.35f, 0.65f, Mathf.PerlinNoise(p.x * 22f + 6f, p.y * 22f + 1f)));
+            float smile = Mathf.Abs(p.y + 0.082f - p.x * p.x * 7f);
+            bool paint = p.z > 0.05f && Mathf.Abs(p.x) < 0.085f && (smile < 0.0095f || (Mathf.Abs(Mathf.Repeat(p.x + 0.011f, 0.022f) - 0.011f) < 0.0035f && smile < 0.026f));
+            return paint ? Paint("#E9E2CF") : c;
+        }, V(-0.16f, -0.19f, 0.005f), V(0.16f, 0.18f, 0.18f), 0.0085f, 0f);
+        kit.Box(V(0, 0.035f, 0.125f), Quaternion.identity, V(0.16f, 0.04f, 0.01f), Paint("#FF6A1A"), 1f); // light behind the slit
+        for (int s = -1; s <= 1; s += 2) kit.Ball(V(0.137f * s, 0.035f, 0.02f), V(0.016f, 0.026f, 0.026f), Black, 12);
+    });
+
+    /// <summary>Zero is the palm, the blade points forward.</summary>
+    public static Mesh Chainsaw => Get("Chainsaw", kit =>
+    {
+        Color grey = Paint("#8D959B");
+        kit.Box(V(0, 0.005f, 0.09f), Quaternion.identity, V(0.13f, 0.15f, 0.27f), Mustard);
+        kit.Box(V(0, 0.085f, 0.06f), Quaternion.Euler(6, 0, 0), V(0.1f, 0.035f, 0.18f), Mustard * 0.6f);
+        kit.Box(V(0.072f, 0.01f, 0.1f), Quaternion.identity, V(0.025f, 0.1f, 0.17f), Iron);
+        kit.Lathe(V(0.08f, -0.03f, 0.03f), V(0.12f, -0.05f, -0.05f), 9, t => Black, 0f, (0f, 0f), (0.02f, 0.01f), (0.02f, 1f), (0.014f, 1f), (0f, 0.9f)); // exhaust
+        for (int i = 0; i < 3; i++) kit.Box(V(-0.068f, -0.03f + i * 0.028f, 0.15f), Quaternion.identity, V(0.01f, 0.012f, 0.1f), Black);
+        Vector3[] bow = { V(-0.075f, 0.02f, 0.2f), V(-0.07f, 0.15f, 0.21f), V(0.07f, 0.15f, 0.21f), V(0.075f, 0.02f, 0.2f) };
+        for (int i = 0; i < 3; i++) kit.Lathe(bow[i], bow[i + 1], 8, t => Black, 0f, (0f, -0.08f), (0.013f, -0.02f), (0.013f, 1.02f), (0f, 1.08f));
+        kit.Box(V(0, -0.0f, 0.53f), Quaternion.identity, V(0.012f, 0.074f, 0.62f), grey); // the blade
+        kit.Ball(V(0, 0f, 0.84f), V(0.006f, 0.037f, 0.037f), grey, 16);
+        kit.Box(V(0, 0f, 0.5f), Quaternion.identity, V(0.0135f, 0.02f, 0.4f), Wet);
+        for (int i = 0; i < 9; i++) kit.Ball(V(0.0065f * (i % 2 == 0 ? 1 : -1), 0.022f * Mathf.Sin(i * 2.1f), 0.3f + i * 0.06f), V(0.002f, 0.014f + 0.006f * (i % 3), 0.02f), Wet, 8);
+        var red = Paint("#E01B16");
+        kit.Lathe(Splutter.Handle + V(0, 0, -0.045f), Splutter.Handle + V(0, 0, 0.045f), 10, t => red, 0f, (0f, 0f), (0.017f, 0.05f), (0.013f, 0.5f), (0.017f, 0.95f), (0f, 1f));
+        kit.Ball(Splutter.Handle + V(0.03f, -0.01f, 0), V(0.012f, 0.012f, 0.012f), Black, 8);
+    });
+
+    /// <summary>One side of the chain: teeth, six centimetres apart.</summary>
+    public static Mesh Chain => Get("Chain", kit =>
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            float z = 0.25f + i * 0.06f;
+            kit.Box(V(0, 0.04f, z), Quaternion.identity, V(0.016f, 0.012f, 0.045f), Black);
+            kit.Box(V(0, 0.052f, z + 0.008f), Quaternion.Euler(-28f, 0, 0), V(0.012f, 0.02f, 0.02f), i % 3 == 0 ? Wet : Paint("#C6CCD0"));
+        }
     });
 
     /// <summary>A short thick neck, one unit long and one thick.</summary>

@@ -37,13 +37,12 @@ public class Ripper : MonoBehaviour
                 XRNode node = h == 0 ? XRNode.LeftHand : XRNode.RightHand;
                 if (strain > 0.15f) Monster.Buzz(node, strain * 0.5f, 0.03f);
                 if (strain < 1f) continue;
-                body[h].Rip(piece[h]);
-                Ripped?.Invoke(body[h].Who, piece[h]);
+                Tear(body[h], piece[h]);
                 Monster.Buzz(node, 1f, 0.18f);
                 continue;
             }
             body[h] = null;
-            if (!can || !hand.gripHeld) continue;
+            if (!can || !hand.gripHeld || picker.Current.HandFull(h == 0)) continue;
             // Someone alive: holding the grip is enough, so you can grab in the middle of a leap
             if (Hunt.On && Hunt.Here.TryGrab(at, reach + 0.28f + picker.Current.ExtraReach * 0.3f, h == 0)) continue;
             if (!pressed) continue;
@@ -70,6 +69,13 @@ public class Ripper : MonoBehaviour
         body[h] = one;
         piece[h] = Remains.Chest;
         Monster.Buzz(leftHand ? XRNode.LeftHand : XRNode.RightHand, 1f, 0.12f);
+    }
+
+    /// <summary>Takes a piece off, here and for everybody else.</summary>
+    public static void Tear(Remains one, int piece)
+    {
+        one.Rip(piece);
+        Ripped?.Invoke(one.Who, piece);
     }
 
     void LetGo(int h)

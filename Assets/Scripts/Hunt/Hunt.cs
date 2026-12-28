@@ -6,19 +6,21 @@ using UnityEngine.XR;
 /// <summary>
 /// Hunt: one monster, everyone else carries power cores to the lift and leaves on it. Caught players come back as
 /// Scraps. The host runs the rules. Alone, the same rules run here with workers and a computer monster.
-/// People are known by a number: online it is their network number; alone you are 0, workers 10 and up, the monster 50.
+/// Infection is the same without cores: whoever is caught gets up again as another monster, until time runs out.
+/// People are known by a number: online it is their network number; alone you are 0, workers 10 and up, computer monsters 50 and up.
 /// </summary>
 [DefaultExecutionOrder(108)]
 public class Hunt : MonoBehaviour
 {
-    public const int ScrapBody = 3, Me = 0, FirstWorker = 10, Robot = 50;
+    public const int ScrapBody = 4, SplutterBody = 3, Me = 0, FirstWorker = 10, Robot = 50;
     public static Hunt Here { get; private set; }
     /// <summary>A round is going on, or its result is showing.</summary>
     public static bool On => Here && Here.State.phase != HuntPhase.Off;
 
     public MonsterPicker picker;
     public Online online;
-    public HuntBot bot;
+    [Tooltip("The first is the monster of a hunt. The others are workers who were caught in an infection round.")] public HuntBot[] bots;
+    public HuntBot bot => bots[0];
     public HuntHud hud;
     public Lift lift;
     public NavMeshData ground;
@@ -30,7 +32,7 @@ public class Hunt : MonoBehaviour
 
     [Header("Rules")]
     public float readyTime = 10f;
-    public float playTime = 300f, liftTime = 25f, overTime = 12f, scrapWait = 5f, grabReach = 0.32f;
+    public float playTime = 300f, liftTime = 25f, overTime = 12f, scrapWait = 5f, infectionTime = 240f, turnWait = 3f, grabReach = 0.32f;
 
     HuntState local;
     readonly Dictionary<int, Role> roles = new Dictionary<int, Role>();
@@ -90,13 +92,16 @@ public class Hunt : MonoBehaviour
         {
             ids.Add(Me);
             for (int i = 0; i < workers.Length; i++) ids.Add(FirstWorker + i);
-            ids.Add(Robot);
+            for (int i = 0; i < bots.Length; i++) ids.Add(Robot + i);
         }
         return ids;
     }
 
     static NetPlayer Person(int id) => NetPlayer.All.Find(p => (int)p.OwnerClientId == id);
     Runner Worker(int id) => !Net && id >= FirstWorker && id < FirstWorker + workers.Length ? workers[id - FirstWorker] : null;
+
+    HuntBot Bot(int id) => !Net && id >= Robot && id < Robot + bots.Length ? bots[id - Robot] : null;
+    public bool Infection => State.mode == HuntMode.Infection && On;
 
     public Role RoleOf(int id)
     {
@@ -116,7 +121,7 @@ public class Hunt : MonoBehaviour
     {
         if (id == MyId) return picker.body.head.position;
         if (Net) { NetPlayer person = Person(id); return person ? person.head.position : Vector3.zero; }
-        if (id == Robot) return bot.head.position;
+        if (id >= Robot) return Bot(id).head.position;
         return Worker(id).transform.position + Vector3.up * 0.92f;
     }
 
@@ -131,12 +136,18 @@ public class Hunt : MonoBehaviour
     Vector3 CorePlace(CoreState core) => core.state == CoreState.Held ? HandOf(core.holder, core.left == 1) + Vector3.up * 0.05f : core.at;
 
     /// <summary>What workers should be afraid of right now.</summary>
-    public static bool Threat(MonsterPicker picker, out Vector3 where, out float loud)
+    public static bool Threat(MonsterPicker picker, Vector3 from, out Vector3 where, out float loud)
     {
         where = picker.body.head.position;
         loud = 1f;
-        if (On && Here.bot.isActiveAndEnabled) { where = Here.bot.head.position; return Here.Playing; }
         Monster monster = picker.Current;
+        // The nearest one, when there are several
+        float near = monster && monster.Catches && !monster.Unseen ? (where - from).sqrMagnitude : float.MaxValue;
+        HuntBot closest = null;
+        if (On)
+            foreach (HuntBot one in Here.bots)
+                if (one.isActiveAndEnabled && (one.head.position - from).sqrMagnitude < near) { near = (one.head.position - from).sqrMagnitude; closest = one; }
+        if (closest) { where = closest.head.position; loud = closest.Sawing ? 1.6f : 1f; return Here.Playing; }
         if (!monster || !monster.Catches || monster.Unseen || (On && !Here.Playing)) return false;
         loud = monster.Loudness;
         return true;
@@ -184,23 +195,28 @@ public class Hunt : MonoBehaviour
     {
         workers = FindObjectsByType<Runner>();
         workerRest = new float[workers.Length];
-        bot.gameObject.SetActive(false);
+        RestBots();
         ShowCores();
     }
 
+    void RestBots() { foreach (HuntBot one in bots) one.gameObject.SetActive(false); }
+
     /// <summary>The big button: starts a hunt, or ends it. Anyone may start; only the host may end.</summary>
-    public void Press()
+    public void Press(HuntMode mode = HuntMode.Cores)
     {
-        if (!Boss) { NetPlayer.Mine.StartHuntRpc(); return; }
-        if (On) Stop(); else Begin();
+        if (!Boss) { NetPlayer.Mine.StartHuntRpc((byte)mode); return; }
+        if (On) Stop(); else Begin(mode);
     }
 
     /// <summary>Why a hunt can't start, or empty.</summary>
     public string Missing => Net && NetPlayer.All.Count < 2 ? "a friend has to join first" : "";
 
-    public void Begin()
+    HuntMode chosen;
+
+    public void Begin(HuntMode mode = HuntMode.Cores)
     {
         if (!Boss || On || Missing != "") return;
+        chosen = mode;
         lastTurn.Clear();
         local.round = 0;
         NewRound();
@@ -221,15 +237,16 @@ public class Hunt : MonoBehaviour
         roles.Clear();
         held.Clear();
         slippery.Clear();
+        rising.Clear();
         Shutter.OpenAll();
-        bot.gameObject.SetActive(false);
+        RestBots();
         foreach (Runner worker in workers) worker.ComeBack();
     }
 
     void NewRound()
     {
         ClearUp();
-        var s = new HuntState { round = State.round + 1, phase = HuntPhase.Ready, ends = Now + readyTime };
+        var s = new HuntState { round = State.round + 1, phase = HuntPhase.Ready, mode = chosen, ends = Now + readyTime };
         List<int> ids = Ids();
         // Whoever has waited longest is the monster. Alone, you and the computer take turns.
         if (Net)
@@ -249,7 +266,7 @@ public class Hunt : MonoBehaviour
         int survivors = 0;
         foreach (int id in ids)
         {
-            bool plays = id == s.monster || (id != Robot && (s.monster == Me || id != FirstWorker + workers.Length - 1));
+            bool plays = id == s.monster || (Bot(id) == null && (s.monster == Me || chosen == HuntMode.Infection || id != FirstWorker + workers.Length - 1));
             SetRole(id, id == s.monster ? Role.Monster : plays ? Role.Survivor : Role.None);
             if (id != s.monster && plays) survivors++;
             Runner worker = Worker(id);
@@ -288,7 +305,7 @@ public class Hunt : MonoBehaviour
         s.result = result;
         s.ends = Now + overTime;
         Set(s);
-        bot.gameObject.SetActive(false);
+        RestBots();
     }
 
     // ---- The rules, run by the host ----
@@ -309,23 +326,26 @@ public class Hunt : MonoBehaviour
         foreach (int id in Ids())
         {
             Role role = RoleOf(id);
-            if (Net && role == Role.None) SetRole(id, s.phase == HuntPhase.Ready ? Role.Survivor : Role.Scrap);
-            if (role == Role.Caught && back.TryGetValue(id, out double when) && Now >= when) SetRole(id, Role.Scrap);
+            Role turned = s.mode == HuntMode.Infection ? Role.Monster : Role.Scrap;
+            if (Net && role == Role.None) SetRole(id, s.phase == HuntPhase.Ready ? Role.Survivor : turned);
+            if (role == Role.Caught && back.TryGetValue(id, out double when) && Now >= when) { back.Remove(id); SetRole(id, turned); }
         }
-        if (Net && !Person(s.monster)) { Finish(s, HuntResult.MonsterLeft); return; }
+        if (Net && (s.mode == HuntMode.Infection ? !Ids().Exists(id => RoleOf(id) == Role.Monster || RoleOf(id) == Role.Caught) : !Person(s.monster))) { Finish(s, HuntResult.MonsterLeft); return; }
 
         if (s.phase == HuntPhase.Ready)
         {
             if (Now < s.ends) return;
             s.phase = HuntPhase.Play;
-            s.ends = Now + playTime;
-            if (s.monster == Robot) bot.Appear(FarFrom(Role.Survivor));
+            s.ends = Now + (s.mode == HuntMode.Infection ? infectionTime : playTime);
+            if (s.monster == Robot) bot.Appear(FarFrom(Role.Survivor), s.choiceA == SplutterBody || s.choiceB == SplutterBody);
             Set(s);
             return;
         }
 
-        MoveCores(ref s, dt);
+        bool infection = s.mode == HuntMode.Infection;
+        if (!infection) MoveCores(ref s, dt);
         if (!Net) ThinkForWorkers(ref s, dt);
+        if (infection) RaiseWorkers();
 
         WatchHeld(dt);
         int alive = 0, aboard = 0;
@@ -337,6 +357,14 @@ public class Hunt : MonoBehaviour
                 if (OnLift(HeadOf(id))) aboard++;
             }
 
+        if (infection)
+        {
+            s.escaped = (byte)alive; // how many are still themselves
+            if (alive == 0) Finish(s, HuntResult.AllTurned);
+            else if (Now >= s.ends) Finish(s, HuntResult.Lasted);
+            else Set(s);
+            return;
+        }
         if (alive == 0) { Finish(s, HuntResult.AllCaught); return; }
         if (s.phase == HuntPhase.Play && s.Placed >= s.needed)
         {
@@ -358,6 +386,87 @@ public class Hunt : MonoBehaviour
         }
         else if (Now >= s.ends) { Finish(s, HuntResult.TimeUp); return; }
         Set(s);
+    }
+
+    // ---- Infection ----
+
+    class Riser { public double when; public Vector3 at; }
+    readonly Dictionary<int, Riser> rising = new Dictionary<int, Riser>();
+    Vector3 fell;
+
+    // A caught worker gets up again as a computer monster, in the place where it fell and with its hat still on
+    void RaiseWorkers()
+    {
+        foreach (int id in new List<int>(rising.Keys))
+        {
+            Riser riser = rising[id];
+            if (Now < riser.when) continue;
+            rising.Remove(id);
+            int k = 1 + id - FirstWorker;
+            if (k >= bots.Length) continue;
+            SetRole(Robot + k, Role.Monster);
+            bots[k].Appear(riser.at + Vector3.up * 0.8f, k == 2, Worker(id).look.hat);
+        }
+    }
+
+    /// <summary>Host only: somebody is out, and may come back as something else.</summary>
+    void Out(int id, int by, Vector3 at)
+    {
+        SetRole(id, Role.Caught);
+        bool infection = State.mode == HuntMode.Infection;
+        // In a hunt workers stay out for the rest of the round. People come back as Scraps.
+        if (!Worker(id)) back[id] = Now + (infection ? turnWait : scrapWait);
+        else if (infection) rising[id] = new Riser { when = Now + turnWait, at = NavMesh.SamplePosition(at, out NavMeshHit floor, 6f, NavMesh.AllAreas) ? floor.position : at };
+        if (Net) { NetPlayer killer = Person(by); if (killer) killer.catches.Value++; }
+        else if (by == Me) picker.Caught();
+    }
+
+    /// <summary>Hats stay on in infection rounds, so you can see who it was. -1 is none.</summary>
+    public int HatOf(NetPlayer person) => Infection ? person.slot.Value : -1;
+
+    // ---- The saw: no holding, straight to pieces ----
+
+    static float FromLine(Vector3 p, Vector3 a, Vector3 b) => (p - a - (b - a) * Mathf.Clamp01(Vector3.Dot(p - a, b - a) / (b - a).sqrMagnitude)).magnitude;
+
+    /// <summary>A running saw on this computer is here, from a to b. True if it cut somebody.</summary>
+    public bool TryCut(Vector3 a, Vector3 b)
+    {
+        if (!Playing || MyRole != Role.Monster) return false;
+        foreach (int id in Ids())
+        {
+            if (RoleOf(id) != Role.Survivor) continue;
+            float wide = Worker(id) ? 0.34f : 0.24f;
+            Vector3 face = HeadOf(id), chest = face + Vector3.down * (Worker(id) ? 0.42f : 0.28f);
+            if (Mathf.Min(FromLine(face, a, b), FromLine(chest, a, b)) > wide || Physics.Linecast(picker.body.head.position, face, 1, QueryTriggerInteraction.Ignore)) continue;
+            if (Boss) return Cut(id, MyId);
+            NetPlayer.Mine.CutRpc(id);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Host only: a saw went through somebody. False if that isn't allowed right now.</summary>
+    public bool Cut(int id, int by)
+    {
+        if (!Boss || !Playing || RoleOf(id) != Role.Survivor || RoleOf(by) != Role.Monster || (slippery.TryGetValue(id, out double until) && Now < until)) return false;
+        DropAll(id);
+        int first = Random.Range(0, 3), second = (first + Random.Range(1, 3)) % 3;
+        Vector3 at = Worker(id) ? Worker(id).transform.position : HeadOf(id);
+        if (Net) Person(id).Sliced(first, second);
+        else { LeaveBody(id); Sliced(id, first, second); }
+        Out(id, by, at);
+        return true;
+    }
+
+    /// <summary>On every computer: the body is there, and two pieces come off it.</summary>
+    public void Sliced(int id, int first, int second)
+    {
+        if (id == MyId) fell = picker.body.head.position;
+        Remains body = Remains.Of(id);
+        if (!body) return;
+        body.Rip(first);
+        body.Rip(second);
+        AudioSource.PlayClipAtPoint(squeal, body.PlaceOf(Remains.Chest));
     }
 
     public bool OnLift(Vector3 head) => lift.Holds(head);
@@ -484,12 +593,13 @@ public class Hunt : MonoBehaviour
         Remains body = Remains.Of(id);
         if (!body) return;
         NetPlayer person = Net && by != MyId ? Person(by) : null;
-        Transform hand = by == Robot && !Net ? (left ? bot.left : bot.right) : person ? (left ? person.left : person.right) : (left ? picker.body.left : picker.body.right).visual;
+        HuntBot robot = Bot(by);
+        Transform hand = robot ? (left ? robot.left : robot.right) : person ? (left ? person.left : person.right) : (left ? picker.body.left : picker.body.right).visual;
         body.alive = true;
-        body.facing = by == Robot && !Net ? bot.head : person ? person.head : picker.body.head;
+        body.facing = robot ? robot.head : person ? person.head : picker.body.head;
         body.Hold(Remains.Chest, hand);
         AudioSource.PlayClipAtPoint(squeal, body.PlaceOf(Remains.Chest));
-        if (by == MyId && !(by == Robot && !Net)) picker.GetComponent<Ripper>().Adopt(body, left);
+        if (by == MyId) picker.GetComponent<Ripper>().Adopt(body, left);
         if (id == MyId) StartRide(body);
     }
 
@@ -505,7 +615,7 @@ public class Hunt : MonoBehaviour
             if (!body) Free(id);
             else if (!body.Attached(Remains.Head)) Kill(id, body, grip);
             else if (grip.loose > 0.25f) { if (body.Whole) Free(id); else Kill(id, body, grip); }
-            else if (Worker(id) && body.Whole && grip.by != Robot && Now - grip.since > 8.0) Free(id); // workers wriggle too
+            else if (Worker(id) && body.Whole && !Bot(grip.by) && Now - grip.since > 8.0) Free(id); // workers wriggle too
         }
     }
 
@@ -513,11 +623,7 @@ public class Hunt : MonoBehaviour
     {
         held.Remove(id);
         body.alive = false;
-        SetRole(id, Role.Caught);
-        // Workers stay out for the rest of the round. People come back as Scraps.
-        if (!Worker(id)) back[id] = Now + scrapWait;
-        if (Net) { NetPlayer by = Person(grip.by); if (by) by.catches.Value++; }
-        else if (grip.by == Me) picker.Caught();
+        Out(id, grip.by, body.PlaceOf(Remains.Chest));
     }
 
     /// <summary>Host only: let go, or wriggled out. Only somebody who is still in one piece gets away.</summary>
@@ -574,6 +680,7 @@ public class Hunt : MonoBehaviour
     void StopRide()
     {
         if (!riding) return;
+        fell = picker.body.head.position;
         riding = false;
         picker.body.enabled = true;
         picker.body.Teleport(picker.body.head.position);
@@ -632,6 +739,8 @@ public class Hunt : MonoBehaviour
         Monster.Buzz(XRNode.RightHand, 0.8f, 0.3f);
     }
 
+    readonly Dictionary<int, Vector3> roam = new Dictionary<int, Vector3>();
+
     // Workers fetch cores, bring them to the lift, and get on it when it has power.
     void ThinkForWorkers(ref HuntState s, float dt)
     {
@@ -642,6 +751,20 @@ public class Hunt : MonoBehaviour
             worker.goal = null;
             worker.carrying = false;
             if (RoleOf(id) != Role.Survivor) continue;
+            if (s.mode == HuntMode.Infection)
+            {
+                // Spreads out over the map and keeps moving
+                Vector3 to = roam.TryGetValue(id, out Vector3 r) ? r : worker.transform.position;
+                if ((to - worker.transform.position).sqrMagnitude < 4f || (workerRest[w] -= dt) < 0f)
+                {
+                    workerRest[w] = 40f;
+                    to = Place.Spots.Count > 0 ? Place.Spots[Random.Range(0, Place.Spots.Count)] : to;
+                    for (int i = 0; i < 6 && Place.Spots.Count > 0 && (to - worker.transform.position).magnitude > 60f; i++) to = Place.Spots[Random.Range(0, Place.Spots.Count)];
+                    roam[id] = to;
+                }
+                worker.goal = to;
+                continue;
+            }
             if (s.phase == HuntPhase.Lift)
             {
                 worker.goal = Quaternion.Euler(0, w * 120f + 60f, 0) * Vector3.forward * 1.9f;
@@ -755,9 +878,19 @@ public class Hunt : MonoBehaviour
                     StopRide();
                     picker.Pick(-1);
                     GoTo(StartSpot(Net ? NetPlayer.Mine.slot.Value : 0));
-                    hud.Say("SURVIVOR\ncarry the power cores to the lift\ngrip a core to hold it", 5f, HuntHud.Blue);
+                    if (s.mode == HuntMode.Infection) hud.Say("INFECTION\nwhoever is caught becomes a monster\nlast until time runs out", 5f, HuntHud.Blue);
+                    else hud.Say("SURVIVOR\ncarry the power cores to the lift\ngrip a core to hold it", 5f, HuntHud.Blue);
                     break;
                 case Role.Monster:
+                    if (s.phase == HuntPhase.Play)
+                    {
+                        // Just turned: up again where you fell
+                        StopRide();
+                        picker.Pick(0);
+                        GoTo(NavMesh.SamplePosition(fell, out NavMeshHit floor, 6f, NavMesh.AllAreas) ? floor.position + Vector3.up * 0.8f : FarFrom(Role.Survivor));
+                        hud.Say("YOU ARE A MONSTER NOW\ngrip the others to get them\nyour wrist arrow points to the nearest", 5f, HuntHud.Red);
+                        break;
+                    }
                     picker.Pick(s.choiceA);
                     GoTo(den);
                     hud.Say("YOU ARE THE MONSTER\n" + Name(s.choiceA) + "   press A for " + Name(s.choiceB) + "\ngrip someone to grab them, then pull", 6f, HuntHud.Red);
@@ -766,7 +899,8 @@ public class Hunt : MonoBehaviour
                     StopRide();
                     picker.Pick(-1);
                     GoTo(den);
-                    hud.Say("CAUGHT!\nyou come back as a Scrap", scrapWait - 0.5f, HuntHud.Red);
+                    if (s.mode == HuntMode.Infection) hud.Say("CAUGHT!\nyou are turning into one of them", turnWait - 0.3f, HuntHud.Red);
+                    else hud.Say("CAUGHT!\nyou come back as a Scrap", scrapWait - 0.5f, HuntHud.Red);
                     break;
                 case Role.Scrap:
                     picker.Pick(ScrapBody);
@@ -777,15 +911,15 @@ public class Hunt : MonoBehaviour
         if (s.phase == HuntPhase.Play && seen.phase == HuntPhase.Ready)
         {
             voice.PlayOneShot(begin);
-            if (role == Role.Monster) { GoTo(FarFrom(Role.Survivor)); hud.Say("YOU ARE THE MONSTER\n" + Clock(TimeLeft) + " LEFT IN THE HUNT", 3.5f, HuntHud.Red); }
+            if (role == Role.Monster && MyId == s.monster) { GoTo(FarFrom(Role.Survivor)); hud.Say("YOU ARE THE MONSTER\n" + Clock(TimeLeft) + " LEFT IN THE HUNT", 3.5f, HuntHud.Red); }
             else if (role == Role.Survivor) hud.Say("YOU ARE THE SURVIVOR\n" + Clock(TimeLeft) + " LEFT IN THE HUNT", 3.5f, HuntHud.Blue);
         }
         if (s.phase == HuntPhase.Lift && seen.phase == HuntPhase.Play)
             hud.Say(role == Role.Survivor ? "THE LIFT HAS POWER\nget on it!" : "THE LIFT HAS POWER\nstop them!", 4f);
         if (s.phase == HuntPhase.Over && seen.phase != HuntPhase.Over)
         {
-            bool survivorsWon = s.result == HuntResult.Escaped || s.result == HuntResult.MonsterLeft;
-            bool good = role == Role.Escaped || (survivorsWon && role == Role.Survivor && s.result == HuntResult.MonsterLeft) || (!survivorsWon && (role == Role.Monster || role == Role.Scrap));
+            bool survivorsWon = s.result == HuntResult.Escaped || s.result == HuntResult.Lasted || s.result == HuntResult.MonsterLeft;
+            bool good = role == Role.Escaped || (survivorsWon && role == Role.Survivor && (s.result == HuntResult.MonsterLeft || s.result == HuntResult.Lasted)) || (!survivorsWon && (role == Role.Monster || role == Role.Scrap));
             voice.PlayOneShot(good ? win : lose);
             hud.Say((role == Role.Escaped ? "YOU GOT OUT!\n" : "") + Result(s) + (role == Role.Survivor && s.result == HuntResult.Escaped ? "\nyou missed the lift" : ""), overTime - 2f);
             if (role == Role.Caught) GoTo(StartSpot(0));
@@ -800,6 +934,8 @@ public class Hunt : MonoBehaviour
         HuntResult.AllCaught => "MONSTER WINS\neveryone was caught",
         HuntResult.TimeUp => "MONSTER WINS\nout of time",
         HuntResult.LiftEmpty => "MONSTER WINS\nthe lift left empty",
+        HuntResult.Lasted => "SURVIVORS WIN\n" + s.escaped + (s.escaped == 1 ? " is" : " are") + " still themselves",
+        HuntResult.AllTurned => "MONSTERS WIN\neverybody turned",
         HuntResult.MonsterLeft => "THE MONSTER LEFT\nsurvivors win",
         _ => ""
     };
@@ -876,7 +1012,7 @@ public class Hunt : MonoBehaviour
         HuntState s = State;
         for (int i = 0; i < 3; i++)
         {
-            bool show = s.phase != HuntPhase.Off;
+            bool show = s.phase != HuntPhase.Off && s.mode == HuntMode.Cores;
             if (cores[i].gameObject.activeSelf != show) cores[i].gameObject.SetActive(show);
             if (!show) continue;
             Vector3 want = CorePlace(s[i]);

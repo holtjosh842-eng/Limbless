@@ -108,9 +108,12 @@ public static partial class StaffFloorBuilder
         hunt.coreSpots = CoreSpots.Concat(OuterCores).ToArray();
         hunt.playTime = 600f; // a longer way to carry things
         hunt.liftTime = 45f;
-        hunt.bot.sight = 18f;
-        hunt.bot.hearing = 15f;
-        hunt.bot.travelSpeed = 4f;
+        foreach (HuntBot one in hunt.bots)
+        {
+            one.sight = 18f;
+            one.hearing = 15f;
+            one.travelSpeed = 4f;
+        }
         foreach (Runner worker in Object.FindObjectsByType<Runner>()) worker.jogSpeed = 3.3f; // further to go
         Shutters();
         place.spots = Spots.Concat(OuterSpots).ToArray();

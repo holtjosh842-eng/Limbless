@@ -7,6 +7,14 @@ public class LopeLook : RodBody
     public Mesh headMesh, jawMesh, bodyMesh, neckMesh, handLeft, handRight;
     [Tooltip("1 when a player is Lope. The computer's one is bigger.")] public float size = 1f;
 
+    [Tooltip("In infection rounds it still wears the hat it had.")] public Mesh[] hats;
+    [System.NonSerialized] public int hat = -1;
+    Transform cap;
+    int capIs = -1;
+
+    /// <summary>For apes that carry something as well.</summary>
+    protected virtual void Extra(float k) { }
+
     Transform skull, jaw, torso, handL, handR;
     Transform neck;
     readonly BentArm[] arms = new BentArm[2];
@@ -16,7 +24,7 @@ public class LopeLook : RodBody
     void Build()
     {
         skull = Part(headMesh);
-        jaw = Part(jawMesh);
+        if (jawMesh) jaw = Part(jawMesh);
         torso = Part(bodyMesh);
         handL = Part(handLeft);
         handR = Part(handRight);
@@ -26,12 +34,12 @@ public class LopeLook : RodBody
                 t => Color.Lerp(new Color(0.42f, 0.49f, 0.55f, 0f), Color.Lerp(new Color(0.2f, 0.006f, 0.008f, 0f), new Color(0.07f, 0.002f, 0.003f, 0f), Mathf.InverseLerp(0.6f, 1f, t)), Mathf.Clamp01(Mathf.InverseLerp(0.4f, 0.5f, t) + 0.35f * Mathf.Max(0f, Mathf.Sin(t * 34f)) * Mathf.InverseLerp(0.1f, 0.3f, t))), 0.6f);
         if (!ownView) return;
         // Playing as Lope you only see your arms
-        foreach (Transform part in new[] { skull, jaw, torso, neck }) part.gameObject.SetActive(false);
+        foreach (Transform part in new[] { skull, jaw, torso, neck }) if (part) part.gameObject.SetActive(false);
     }
 
     void OnDestroy() { foreach (BentArm arm in arms) arm?.Free(); }
 
-    Transform Part(Mesh mesh)
+    protected Transform Part(Mesh mesh)
     {
         Transform part = Shape(mesh.name, PrimitiveType.Cube, skin);
         part.GetComponent<MeshFilter>().sharedMesh = mesh;
@@ -62,6 +70,7 @@ public class LopeLook : RodBody
             arms[i].Pose(shoulder, (side * s + (elbow - shoulder).normalized * 1.3f).normalized, elbow, wrist, along_, k);
             claw.SetPositionAndRotation(hand.position, hand.rotation);
         }
+        Extra(k);
         if (ownView) return;
 
         // Now and then the head snaps to one side
@@ -74,7 +83,15 @@ public class LopeLook : RodBody
         gape = Mathf.Lerp(gape, 9f + 5f * Mathf.Sin(Time.time * 2.3f) + 42f * power, 1f - Mathf.Exp(-dt * 12f));
         Quaternion face = head.rotation * Quaternion.Euler(0f, 0f, twitch);
         skull.SetPositionAndRotation(eyes - head.forward * (0.04f * k), face);
-        jaw.SetPositionAndRotation(skull.position + face * new Vector3(0f, -0.07f, -0.01f) * k, face * Quaternion.Euler(gape, 0f, 0f));
+        if (jaw) jaw.SetPositionAndRotation(skull.position + face * new Vector3(0f, -0.07f, -0.01f) * k, face * Quaternion.Euler(gape, 0f, 0f));
+
+        if (capIs != hat)
+        {
+            capIs = hat;
+            if (cap) Destroy(cap.gameObject);
+            cap = hat >= 0 && hats != null && hats.Length > 0 ? Part(hats[hat % hats.Length]) : null;
+        }
+        if (cap) cap.SetPositionAndRotation(skull.TransformPoint(new Vector3(0.008f, 0.012f, 0f)), face * Quaternion.Euler(0f, 0f, -7f));
 
         Vector3 along = (chest - hips).normalized;
         torso.SetPositionAndRotation(hips, Quaternion.LookRotation(Vector3.ProjectOnPlane(-up, along), along));

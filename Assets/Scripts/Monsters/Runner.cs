@@ -98,7 +98,7 @@ public class Runner : MonoBehaviour
         if (falling >= 0f) { Fall(dt); return; }
         if (riding) { Walk(0f, false); return; }
 
-        bool threat = Hunt.Threat(picker, out Vector3 danger, out float loud);
+        bool threat = Hunt.Threat(picker, transform.position, out Vector3 danger, out float loud);
         Vector3 away = transform.position - danger;
         away.y = 0f;
         bool scared = threat && away.magnitude < scareDistance * loud;

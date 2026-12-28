@@ -170,7 +170,11 @@ public static class GymBuilder
         scrap.look = ScrapBody("Scrap Body", rig.transform, body.head, body.left.visual, body.right.visual, wire, eye, true);
         var picker = rig.AddComponent<MonsterPicker>();
         picker.body = body;
-        picker.monsters = new Monster[] { lope, gutter, tonne, scrap };
+        var splutter = rig.AddComponent<Splutter>();
+        splutter.body = body;
+        splutter.arms = 1.35f;
+        splutter.look = SplutterBody("Splutter Body", rig.transform, body.head, body.left.visual, body.right.visual, wire, true);
+        picker.monsters = new Monster[] { lope, gutter, tonne, splutter, scrap };
         rig.AddComponent<Ripper>().picker = picker;
 
         SurvivorLook self = Gorilla("Own Body", rig.transform, body.head, body.left.visual, body.right.visual, true);
@@ -192,6 +196,7 @@ public static class GymBuilder
             LopeBody("Lope Reflection", twin.transform, twin.head, twin.left, twin.right, false),
             Look<GutterLook>("Gutter Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false),
             tonneTwin,
+            SplutterBody("Splutter Reflection", twin.transform, twin.head, twin.left, twin.right, wire, false),
             ScrapBody("Scrap Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false)
         };
 
@@ -268,7 +273,26 @@ public static class GymBuilder
     {
         var look = Look<LopeLook>(name, parent, head, left, right, Fur, Fur, own);
         look.skin = Fur;
+        look.hats = Hats();
         (look.headMesh, look.jawMesh, look.bodyMesh, look.neckMesh) = (GorillaShapes.LopeHead, GorillaShapes.LopeJaw, GorillaShapes.LopeBody, GorillaShapes.LopeNeck);
+        (look.handLeft, look.handRight) = (GorillaShapes.LopeHand(true), GorillaShapes.LopeHand(false));
+        return look;
+    }
+
+    static Mesh[] Hats()
+    {
+        var hats = new Mesh[GorillaShapes.Hats];
+        for (int i = 0; i < hats.Length; i++) hats[i] = GorillaShapes.Hat(i);
+        return hats;
+    }
+
+    /// <summary>Splutter's body and saw, following a head and two hands.</summary>
+    public static SplutterLook SplutterBody(string name, Transform parent, Transform head, Transform left, Transform right, Material wire, bool own)
+    {
+        var look = Look<SplutterLook>(name, parent, head, left, right, wire, Fur, own);
+        look.skin = Fur;
+        look.hats = Hats();
+        (look.headMesh, look.bodyMesh, look.neckMesh, look.sawMesh, look.chainMesh) = (GorillaShapes.SplutterHead, GorillaShapes.SplutterBody, GorillaShapes.LopeNeck, GorillaShapes.Chainsaw, GorillaShapes.Chain);
         (look.handLeft, look.handRight) = (GorillaShapes.LopeHand(true), GorillaShapes.LopeHand(false));
         return look;
     }
@@ -279,8 +303,7 @@ public static class GymBuilder
         var look = Look<SurvivorLook>(name, parent, head, left, right, Fur, Fur, own);
         look.fur = Fur;
         (look.headMesh, look.bodyMesh, look.drop, look.splash, look.stump, look.handLeft, look.handRight) = (GorillaShapes.Head, GorillaShapes.Body, GorillaShapes.Drop, GorillaShapes.Splash, GorillaShapes.Stump, GorillaShapes.Hand(true), GorillaShapes.Hand(false));
-        look.hats = new Mesh[GorillaShapes.Hats];
-        for (int i = 0; i < look.hats.Length; i++) look.hats[i] = GorillaShapes.Hat(i);
+        look.hats = Hats();
         look.letters = PixelLetters.Font;
         look.lettersInk = PixelLetters.Ink;
         look.gameObject.SetActive(true);
@@ -369,6 +392,7 @@ public static class GymBuilder
             LopeBody("Lope", person.transform, player.head, player.left, player.right, false),
             Look<GutterLook>("Gutter", person.transform, player.head, player.left, player.right, wire, eye, false),
             tonne,
+            SplutterBody("Splutter", person.transform, player.head, player.left, player.right, wire, false),
             ScrapBody("Scrap", person.transform, player.head, player.left, player.right, wire, eye, false)
         };
         GameObject personPrefab = Prefab(person, folder + "/Net Player.prefab");

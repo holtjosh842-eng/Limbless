@@ -296,6 +296,7 @@ Transform:
   - {fileID: 2280672527885509251}
   - {fileID: 6807204245296127588}
   - {fileID: 4262899273040152653}
+  - {fileID: 6170651190600273442}
   - {fileID: 6902475035673698776}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -351,10 +352,80 @@ MonoBehaviour:
   - {fileID: 9034146803236523571}
   - {fileID: 1868757071151338515}
   - {fileID: 4250667288955290919}
+  - {fileID: 6798007488793887565}
   - {fileID: 7898321068203475750}
   catchDistance: 0.95
   handReach: 0.45
   safeTime: 3
+--- !u!1 &5624166656913295853
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6170651190600273442}
+  - component: {fileID: 6798007488793887565}
+  m_Layer: 0
+  m_Name: Splutter
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &6170651190600273442
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5624166656913295853}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300436780955622557}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6798007488793887565
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5624166656913295853}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11b781f8d32089f4d825ba3dd2e0d45b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SplutterLook
+  head: {fileID: 413800519202305540}
+  left: {fileID: 8278975679176351302}
+  right: {fileID: 7578766584098378093}
+  wire: {fileID: 2100000, guid: 779475aac9f7a984ba61c516547f7514, type: 2}
+  eye: {fileID: 2100000, guid: aab3f657ccc32eb4e9a4d90d4eebb849, type: 2}
+  ownView: 0
+  skin: {fileID: 2100000, guid: aab3f657ccc32eb4e9a4d90d4eebb849, type: 2}
+  headMesh: {fileID: 4300000, guid: 7b7f6cb195aa3614dba5342b8a65e647, type: 2}
+  jawMesh: {fileID: 0}
+  bodyMesh: {fileID: 4300000, guid: b48e5fff7d6796346b85ab702469ca40, type: 2}
+  neckMesh: {fileID: 4300000, guid: 52ae31953a299904e9f15f46490a6722, type: 2}
+  handLeft: {fileID: 4300000, guid: 94747d1aa372b6042933da6f33e09fd9, type: 2}
+  handRight: {fileID: 4300000, guid: d7e4982a72a631c428e1ebb8d3e48b50, type: 2}
+  size: 1
+  hats:
+  - {fileID: 4300000, guid: 69fbb32a6826be7409dfd719279c16c4, type: 2}
+  - {fileID: 4300000, guid: ccb17ff755211dd49bd3835f2e08008e, type: 2}
+  - {fileID: 4300000, guid: db543657543aed449b79d9d1d4282f4a, type: 2}
+  - {fileID: 4300000, guid: 78d36b74671a835408ad6f349d0dacbc, type: 2}
+  - {fileID: 4300000, guid: be84a91ce685ee544952f53026d32941, type: 2}
+  - {fileID: 4300000, guid: 62bd086e807193843adf628dc06e0ab1, type: 2}
+  - {fileID: 4300000, guid: 23add11113192d4419ea50abf5dd83bc, type: 2}
+  - {fileID: 4300000, guid: cdf2665f1afd22a4a9b9bcd4ad8d4a2c, type: 2}
+  sawMesh: {fileID: 4300000, guid: d5d3e88cc121e7e419af6c78fb4202b0, type: 2}
+  chainMesh: {fileID: 4300000, guid: 351e3f920b28dbd4e85c1e621461ed24, type: 2}
 --- !u!1 &5709718945103969300
 GameObject:
   m_ObjectHideFlags: 0
@@ -617,3 +688,12 @@ MonoBehaviour:
   handLeft: {fileID: 4300000, guid: 94747d1aa372b6042933da6f33e09fd9, type: 2}
   handRight: {fileID: 4300000, guid: d7e4982a72a631c428e1ebb8d3e48b50, type: 2}
   size: 1
+  hats:
+  - {fileID: 4300000, guid: 69fbb32a6826be7409dfd719279c16c4, type: 2}
+  - {fileID: 4300000, guid: ccb17ff755211dd49bd3835f2e08008e, type: 2}
+  - {fileID: 4300000, guid: db543657543aed449b79d9d1d4282f4a, type: 2}
+  - {fileID: 4300000, guid: 78d36b74671a835408ad6f349d0dacbc, type: 2}
+  - {fileID: 4300000, guid: be84a91ce685ee544952f53026d32941, type: 2}
+  - {fileID: 4300000, guid: 62bd086e807193843adf628dc06e0ab1, type: 2}
+  - {fileID: 4300000, guid: 23add11113192d4419ea50abf5dd83bc, type: 2}
+  - {fileID: 4300000, guid: cdf2665f1afd22a4a9b9bcd4ad8d4a2c, type: 2}

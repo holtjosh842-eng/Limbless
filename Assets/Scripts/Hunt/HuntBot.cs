@@ -11,6 +11,9 @@ public class HuntBot : MonoBehaviour
     public Hunt hunt;
     public Transform head, left, right;
     public RodBody look;
+    [Tooltip("Its body when it has the chainsaw.")] public SplutterLook sawLook;
+    [Tooltip("Its number: 50 and up.")] public int me = Hunt.Robot;
+    [Tooltip("Seconds the saw runs, and seconds of pulling the cord before that.")] public float sawTime = 9f, cordTime = 1.5f;
     public float prowlSpeed = 2.3f, chaseSpeed = 4.3f, sight = 14f, hearing = 12f, catchDistance = 0.85f;
     [Tooltip("Seconds of warning before a pounce, and the rest after one.")] public float warning = 0.65f, rest = 2f;
     [Tooltip("Seconds it spends on someone it caught, so the others can get away.")] public float gloat = 5f;
@@ -33,12 +36,20 @@ public class HuntBot : MonoBehaviour
 
     public bool Chasing => target >= 0;
 
+    bool saw;
+    float fuel, cord = -1f;
+    public bool Sawing => saw && fuel > 0f;
+    RodBody Shown => saw ? sawLook : look;
+    AudioClip cough, starts;
+
     void Awake()
     {
         voice = head.gameObject.AddComponent<AudioSource>();
         voice.spatialBlend = 1f;
         voice.minDistance = 2f;
         voice.maxDistance = 30f;
+        cough = Synth.Make("Bot Saw Cough", 0.4f, t => Splutter.Engine(t, 38f + 60f * t) * Mathf.Sin(Mathf.PI * t / 0.4f));
+        starts = Synth.Make("Bot Saw Starts", 0.8f, t => Splutter.Engine(t, 40f + 90f * Mathf.Min(1f, t * 1.6f)) * Mathf.Min(1f, t * 8f));
         thud = Synth.Make("Bot Step", 0.16f, t => Mathf.Sin(2f * Mathf.PI * 60f * t) * Mathf.Exp(-t * 24f));
         ready = Synth.Make("Bot Ready", 0.7f, t => Mathf.Sin(2f * Mathf.PI * (160f + 420f * t) * t) * 0.6f * Mathf.Min(1f, t * 6f));
         whoosh = Synth.Make("Bot Leap", 0.5f, t => (Mathf.PerlinNoise(t * 900f, 0f) - 0.5f) * 1.2f * Mathf.Sin(Mathf.PI * t / 0.5f));
@@ -48,8 +59,12 @@ public class HuntBot : MonoBehaviour
     void OnEnable() => HandSounds.Tapped += Hear;
     void OnDisable() => HandSounds.Tapped -= Hear;
 
-    public void Appear(Vector3 place)
+    public void Appear(Vector3 place, bool withSaw = false, int hat = -1)
     {
+        saw = withSaw;
+        fuel = 0f;
+        cord = -1f;
+        ((LopeLook)look).hat = sawLook.hat = hat;
         feet = place - Vector3.up * 0.8f;
         Walker.Step(ref feet, Vector3.zero);
         goal = feet;
@@ -63,7 +78,8 @@ public class HuntBot : MonoBehaviour
         head.position = feet + Vector3.up * 1f;
         left.position = right.position = head.position;
         gameObject.SetActive(true);
-        look.gameObject.SetActive(true);
+        look.gameObject.SetActive(!saw);
+        sawLook.gameObject.SetActive(saw);
     }
 
     // The player's hands knocking on things. Louder carries further.
@@ -80,7 +96,9 @@ public class HuntBot : MonoBehaviour
         if (!hunt.Playing) return;
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
         tired -= dt;
+        if (Sawing) { fuel -= dt; if (fuel <= 0f) voice.PlayOneShot(cough); }
         FindPrey();
+        KeepApart(dt);
         if (busy && !victim)
         {
             // They got loose: it stands there, puzzled
@@ -90,6 +108,7 @@ public class HuntBot : MonoBehaviour
             idle = 1.4f;
         }
         if (victim) TearApart(dt);
+        else if (cord >= 0f) PullCord(dt);
         else if (leap >= 0f) Leaping(dt);
         else if (warn >= 0f) Warning(dt);
         else Walk(dt);
@@ -98,9 +117,42 @@ public class HuntBot : MonoBehaviour
         foreach (int id in prey)
         {
             Vector3 gap = hunt.HeadOf(id) - head.position;
-            if (new Vector2(gap.x, gap.z).magnitude > catchDistance || Mathf.Abs(gap.y + 0.22f) > 0.9f || !Clear(hunt.HeadOf(id))) continue;
-            if (hunt.Take(id, Hunt.Robot, false)) Got(id);
+            if (new Vector2(gap.x, gap.z).magnitude > catchDistance + (Sawing ? 0.3f : 0f) || Mathf.Abs(gap.y + 0.22f) > 0.9f || !Clear(hunt.HeadOf(id))) continue;
+            if (Sawing) { if (hunt.Cut(id, me)) { target = -1; idle = 1.2f; } }
+            else if (hunt.Take(id, me, false)) Got(id);
             break;
+        }
+    }
+
+    // Stands still and yanks: the time to get away from it
+    void PullCord(float dt)
+    {
+        float before = cord;
+        cord += dt;
+        int pulls = Mathf.RoundToInt(cordTime / 0.5f);
+        Vector3 aim = goal - feet;
+        aim.y = 0f;
+        if (aim.sqrMagnitude > 0.01f) facing = Vector3.Slerp(facing, aim.normalized, 1f - Mathf.Exp(-dt * 6f)).normalized;
+        float t = cord % 0.5f / 0.5f, yank = t < 0.45f ? 0f : Mathf.Sin((t - 0.45f) / 0.55f * Mathf.PI);
+        Vector3 side = Vector3.Cross(Vector3.up, facing);
+        grabRight = feet + facing * 0.45f + side * 0.12f + Vector3.up * 0.62f;
+        grabLeft = grabRight.Value - side * (0.15f + 0.75f * yank) + Vector3.up * (0.1f + 0.45f * yank) - facing * (0.25f * yank);
+        if ((int)(before / 0.5f) != (int)(cord / 0.5f) && (int)(cord / 0.5f) < pulls) voice.PlayOneShot(cough);
+        if (cord < cordTime) return;
+        cord = -1f;
+        fuel = sawTime;
+        grabLeft = grabRight = null;
+        voice.PlayOneShot(starts);
+    }
+
+    // Several of them shouldn't stand inside each other
+    void KeepApart(float dt)
+    {
+        foreach (HuntBot other in hunt.bots)
+        {
+            if (other == this || !other.isActiveAndEnabled) continue;
+            Vector3 gap = Vector3.ProjectOnPlane(feet - other.feet, Vector3.up);
+            if (gap.magnitude < 1f) Walker.Step(ref feet, (gap.sqrMagnitude < 0.001f ? transform.right * (me - other.me) : gap.normalized) * (dt * 0.8f));
         }
     }
 
@@ -204,7 +256,8 @@ public class HuntBot : MonoBehaviour
             idle = Random.Range(0.3f, 1.4f);
             return;
         }
-        if (target >= 0 && tired <= 0f && flat.magnitude < 4.5f && Mathf.Abs(goal.y - feet.y) < 3.2f && Clear(goal))
+        if (saw && !Sawing && target >= 0 && tired <= 0f && flat.magnitude < 9f) { cord = 0f; return; }
+        if (!saw && target >= 0 && tired <= 0f && flat.magnitude < 4.5f && Mathf.Abs(goal.y - feet.y) < 3.2f && Clear(goal))
         {
             warn = 0f;
             voice.pitch = 1f;
@@ -229,7 +282,7 @@ public class HuntBot : MonoBehaviour
             float swing = Mathf.Abs(Mathf.Sin(bashing / 0.85f * Mathf.PI));
             grabLeft = at - side - facing * (0.6f * swing) + Vector3.up * (0.5f * swing);
             grabRight = at + side - facing * (0.6f * swing) + Vector3.up * (0.5f * swing);
-            if ((int)(before / 0.85f) != (int)(bashing / 0.85f)) Shutter.AskBash(door.id, 1);
+            if ((int)(before / 0.85f) != (int)(bashing / 0.85f)) Shutter.AskBash(door.id, Sawing ? Shutter.Strength : 1);
             return;
         }
         if (bashing > 0f) { bashing = 0f; grabLeft = grabRight = null; }
@@ -276,6 +329,7 @@ public class HuntBot : MonoBehaviour
 
     void Animate(float dt)
     {
+        if (saw) sawLook.power = Sawing ? 1f : 0f;
         look.power = Mathf.MoveTowards(look.power, warn >= 0f || leap >= 0f || victim ? 1f : target >= 0 ? 0.35f : 0f, dt * 5f); // the jaw drops
         float crouch = warn >= 0f ? 0.4f : 0f, bob = Mathf.Sin(stride * Mathf.PI * 2f) * 0.04f;
         head.position = Vector3.Lerp(head.position, feet + Vector3.up * (1f - crouch + bob), 1f - Mathf.Exp(-dt * 25f));
@@ -298,6 +352,15 @@ public class HuntBot : MonoBehaviour
         if (grab.HasValue) want = grab.Value;
         if (leap >= 0f) want = head.position + facing * 0.7f + Vector3.Cross(Vector3.up, facing) * (0.2f * side) - Vector3.up * 0.1f;
         hand.position = Vector3.Lerp(hand.position, want, 1f - Mathf.Exp(-dt * 22f));
+        if (saw && side > 0f && !grab.HasValue)
+        {
+            // Held out in front and swung about when it runs, dragged along low when it doesn't
+            Vector3 across = Vector3.Cross(Vector3.up, facing);
+            want = Sawing ? feet + facing * 0.5f + across * (0.12f + 0.22f * Mathf.Sin(Time.time * 5f)) + Vector3.up * (0.78f + 0.1f * Mathf.Sin(Time.time * 7f)) : feet + facing * 0.3f + across * 0.42f + Vector3.up * 0.3f;
+            hand.position = Vector3.Lerp(hand.position, want, 1f - Mathf.Exp(-dt * 14f));
+            hand.rotation = Quaternion.Slerp(hand.rotation, Quaternion.LookRotation(facing + (Sawing ? across * (0.35f * Mathf.Sin(Time.time * 5f)) : Vector3.down * 0.25f + across * 0.2f)), 1f - Mathf.Exp(-dt * 14f));
+            return;
+        }
         hand.rotation = Quaternion.LookRotation(facing);
     }
 }

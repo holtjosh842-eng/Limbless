@@ -38,6 +38,7 @@ public class HuntHud : MonoBehaviour
     }
 
     int place;
+    readonly System.Collections.Generic.List<int> found = new System.Collections.Generic.List<int>();
     public const string Red = "#FF3A2E", Blue = "#4FA8FF";
     int called;
 
@@ -77,6 +78,7 @@ public class HuntHud : MonoBehaviour
         string now = !on ? "" : s.phase switch
         {
             HuntPhase.Ready => "STARTS IN " + left,
+            HuntPhase.Play when s.mode == HuntMode.Infection => clock + "\n" + s.escaped + " LEFT",
             HuntPhase.Play => clock + "\nCORES " + s.Placed + "/" + s.needed,
             HuntPhase.Lift => "LIFT LEAVES\n" + left,
             _ => "NEXT ROUND\n" + left
@@ -85,7 +87,8 @@ public class HuntHud : MonoBehaviour
 
         string sign = !on ? null : s.phase switch
         {
-            HuntPhase.Ready => "HUNT  round " + s.round + "\nstarts in " + left,
+            HuntPhase.Play when s.mode == HuntMode.Infection => clock + "    " + s.escaped + " LEFT",
+            HuntPhase.Ready => (s.mode == HuntMode.Infection ? "INFECTION" : "HUNT") + "  round " + s.round + "\nstarts in " + left,
             HuntPhase.Play => clock + "    CORES " + s.Placed + " / " + s.needed,
             HuntPhase.Lift => "GET ON THE LIFT\n" + left,
             _ => Hunt.Result(s)
@@ -96,7 +99,7 @@ public class HuntHud : MonoBehaviour
             picker.WriteSign();
         }
 
-        bool point = role == Role.Survivor && hunt.Playing && Target(hunt, s, out Vector3 goal);
+        bool point = role == (s.mode == HuntMode.Infection ? Role.Monster : Role.Survivor) && hunt.Playing && Target(hunt, s, out Vector3 goal);
         if (arrow.gameObject.activeSelf != point) arrow.gameObject.SetActive(point);
         if (!point) return;
         Target(hunt, s, out goal);
@@ -112,6 +115,18 @@ public class HuntHud : MonoBehaviour
         goal = new Vector3(0, 0.5f, 0);
         if (s.phase == HuntPhase.Lift) return true;
         float best = float.MaxValue;
+        if (s.mode == HuntMode.Infection)
+        {
+            // Monsters are shown the way to whoever is nearest
+            found.Clear();
+            hunt.Survivors(found);
+            foreach (int id in found)
+            {
+                float away = (hunt.HeadOf(id) - body.head.position).magnitude;
+                if (away < best) { best = away; goal = hunt.HeadOf(id); }
+            }
+            return best < float.MaxValue;
+        }
         for (int i = 0; i < 3; i++)
         {
             if (s[i].state == CoreState.Held && s[i].holder == hunt.MyId)
