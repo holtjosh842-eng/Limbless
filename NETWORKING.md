@@ -11,6 +11,9 @@
 | Start place and colour, catch count | host | `NetPlayer.slot`, `catches` |
 | Was it a catch | monster asks, host checks | `NetPlayer.CatchRpc` |
 | Broken walls | host | `NetMatch.brokenWalls` |
+| Hunt round: phase, clock, cores, who is monster | host | `NetMatch.hunt` (`HuntState`) |
+| Survivor, monster, caught or Scrap | host | `NetPlayer.role` |
+| Picking up, dropping, tagging | player asks, host decides | `GrabCoreRpc`, `DropCoreRpc`, `TagRpc` |
 | Slam, sounds, caught | one-off messages | `SlamRpc`, `HeardRpc`, `CaughtRpc` |
 
 **Rooms:** `Online` opens a private room (not listed anywhere) and gets a six-character code; friends type it on the `OnlineBoard`. Traffic goes through Unity's relay, so players don't see each other's internet address. Sign-in is anonymous: no name, email or password. The project is linked to the Unity Cloud project "VRGame", marked as aimed at under-13s.
@@ -22,3 +25,5 @@ Testing: scenario `Assets/Settings/PlayMode/TwoPlayers.asset` starts a second co
 **Quest build:** `Builds/VRGame.apk` (not in git), app id `com.vrgame.prototype`, made with the Android build target. Eye tracking and Unity diagnostics collection are switched off on purpose (under-13s); keep them off. Everyone in a room needs the same build.
 
 Checked on 2026-12-27 with two copies on one PC, both directly and through the relay with a code: both see the same positions, monsters, walls and catches; slams throw the other player; walls block catches; late joining, leaving and the host leaving work; smooth at 207 ms ping with 3% loss.
+
+**Hunt (2026-12-28):** `Hunt.Run` is the rules and runs only on the host, or on your own PC when alone. Everyone else reads `HuntState` and `role`. Checked with two copies through the relay, plus a stand-in third player for Scraps. Not checked with three or more real copies.

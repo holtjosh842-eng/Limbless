@@ -26,6 +26,8 @@ public class NetPlayer : NetworkBehaviour
     readonly NetworkVariable<bool> ready = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     /// <summary>Place in the room, which sets the colour and where they start. Given by the host.</summary>
     public readonly NetworkVariable<int> slot = new NetworkVariable<int>(-1);
+    /// <summary>What this person is in the hunt. Given by the host.</summary>
+    public readonly NetworkVariable<Role> role = new NetworkVariable<Role>();
     public readonly NetworkVariable<int> catches = new NetworkVariable<int>();
 
     static readonly Color[] colours =
@@ -98,15 +100,15 @@ public class NetPlayer : NetworkBehaviour
 
         Monster me = picker.Current;
         monster.Value = System.Array.IndexOf(picker.monsters, me);
-        ready.Value = me && me.look.power > 0.5f;
+        ready.Value = me && me.look && me.look.power > 0.5f;
         if (me && Vector3.Angle(surface.Value, me.look.surface) > 10f) surface.Value = me.look.surface;
 
-        if (!me || Time.time < nextCatch) return;
+        if (!me || Time.time < nextCatch || (Hunt.On ? !Hunt.Here.Playing : !me.Catches)) return;
         foreach (NetPlayer other in All)
         {
-            if (other == this || other.monster.Value >= 0 || !Reaches(other, me)) continue;
+            if (other == this || (Hunt.On ? other.role.Value != Role.Survivor : other.monster.Value >= 0) || !Reaches(other, me)) continue;
             nextCatch = Time.time + 0.5f;
-            CatchRpc(other.NetworkObject);
+            if (me.Catches) CatchRpc(other.NetworkObject); else TagRpc(other.NetworkObject);
             return;
         }
     }
@@ -121,7 +123,7 @@ public class NetPlayer : NetworkBehaviour
         return near && !Physics.Linecast(Rig.head.position, face, Rig.world, QueryTriggerInteraction.Ignore);
     }
 
-    void GoTo(Vector3 place)
+    public void GoTo(Vector3 place)
     {
         Rig.Teleport(place);
         Jump(head, Rig.head);
@@ -138,7 +140,19 @@ public class NetPlayer : NetworkBehaviour
 
     void SendTap(bool leftHand, int kind, float loud) => TapRpc(leftHand, (byte)kind, loud);
 
-    void SendSlam(Vector3 at, Vector3 ground) => SlamRpc(at, ground);
+    void SendSlam(Vector3 at, Vector3 ground)
+    {
+        if (IsServer) ShakeLoose(ground);
+        SlamRpc(at, ground);
+    }
+
+    // Host only: a slam makes survivors near it drop their cores.
+    void ShakeLoose(Vector3 ground)
+    {
+        if (!Hunt.On) return;
+        foreach (NetPlayer person in All)
+            if (person.role.Value == Role.Survivor && tonne.Hits(ground, person.head.position + Vector3.down * 0.5f)) Hunt.Here.DropAll((int)person.OwnerClientId);
+    }
 
     // ---- Everyone else's copy ----
 
@@ -180,6 +194,7 @@ public class NetPlayer : NetworkBehaviour
         Shockwave.Show(ground, tonne.slamRadius, 0.45f);
         looks[System.Array.IndexOf(picker.monsters, tonne)].jolt = 1f;
         if (IsServer) tonne.BreakWalls(at);
+        if (IsServer) ShakeLoose(ground);
         if (picker.Current || !tonne.Hits(ground, Rig.head.position + Vector3.down * Rig.bodyLength)) return;
 
         // Knocked off my feet, and off whatever I was holding
@@ -196,6 +211,7 @@ public class NetPlayer : NetworkBehaviour
         // A little further than the real reach, because both have moved since it was sent.
         bool fair = monster.Value >= 0 && other.monster.Value < 0 && other != this && (other.head.position - head.position).magnitude < 4f;
         if (!fair || Time.time < other.safeUntil) return;
+        if (Hunt.On && (role.Value != Role.Monster || !Hunt.Here.Caught((int)other.OwnerClientId))) return;
         other.safeUntil = Time.time + safeTime;
         catches.Value++;
         other.CaughtRpc(other.head.position);
@@ -208,8 +224,33 @@ public class NetPlayer : NetworkBehaviour
         if (!IsOwner) return;
         Monster.Buzz(XRNode.LeftHand, 1f, 0.4f);
         Monster.Buzz(XRNode.RightHand, 1f, 0.4f);
-        GoTo(AwayFromMonsters());
+        // In a hunt, being caught changes your role, and that moves you.
+        if (!Hunt.On) GoTo(AwayFromMonsters());
     }
+
+    // ---- Hunt: asking the host ----
+
+    bool Mine_(RpcParams info) => info.Receive.SenderClientId == OwnerClientId && Hunt.Here;
+
+    [Rpc(SendTo.Server)]
+    public void StartHuntRpc(RpcParams info = default) { if (Mine_(info)) Hunt.Here.Begin(); }
+
+    [Rpc(SendTo.Server)]
+    public void GrabCoreRpc(byte core, bool leftHand, RpcParams info = default) { if (Mine_(info)) Hunt.Here.Grab((int)OwnerClientId, core, leftHand); }
+
+    [Rpc(SendTo.Server)]
+    public void DropCoreRpc(byte core, Vector3 speed, RpcParams info = default) { if (Mine_(info)) Hunt.Here.Drop((int)OwnerClientId, core, speed); }
+
+    // A Scrap touched someone.
+    [Rpc(SendTo.Server)]
+    void TagRpc(NetworkObjectReference target, RpcParams info = default)
+    {
+        if (!Mine_(info) || role.Value != Role.Scrap || !target.TryGet(out NetworkObject found) || !found.TryGetComponent(out NetPlayer other)) return;
+        if ((other.head.position - head.position).magnitude < 3f) Hunt.Here.Tag((int)other.OwnerClientId);
+    }
+
+    [Rpc(SendTo.Everyone)]
+    public void MarkedRpc() { if (Hunt.Here) Hunt.Here.Mark((int)OwnerClientId); }
 
     // Somewhere clear on the floor, out of reach of every monster, so nobody is caught twice in a row.
     Vector3 AwayFromMonsters()

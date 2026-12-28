@@ -1,0 +1,111 @@
+using UnityEngine;
+
+/// <summary>What the player is told: a small display on the left wrist with an arrow to the nearest core, and big messages that hang in the air.</summary>
+public class HuntHud : MonoBehaviour
+{
+    public ArmLocomotion body;
+    public MonsterPicker picker;
+    public TextMesh wrist, banner;
+    public Transform wristPlate, arrow, bannerPlate;
+
+    float bannerUntil;
+    string shown = "", signShown;
+
+    void Start()
+    {
+        banner.gameObject.SetActive(false);
+        wristPlate.gameObject.SetActive(false);
+    }
+
+    /// <summary>Shows a message in front of the player. It stays where it appears, because text stuck to your face feels awful.</summary>
+    public void Say(string text, float seconds)
+    {
+        banner.text = text;
+        int longest = 0, lines = 0;
+        foreach (string line in text.Split('\n')) { longest = Mathf.Max(longest, line.Length); lines++; }
+        bannerPlate.localScale = new Vector3(longest * 0.029f + 0.14f, lines * 0.085f + 0.08f, 0.02f);
+        bannerUntil = Time.time + seconds;
+        banner.gameObject.SetActive(true);
+        place = 2; // wait for any teleport to finish
+    }
+
+    int place;
+
+    public void Show(Hunt hunt, HuntState s, Role role)
+    {
+        if (banner.gameObject.activeSelf)
+        {
+            Vector3 ahead = Vector3.ProjectOnPlane(body.head.forward, Vector3.up).normalized;
+            Vector3 gap = banner.transform.position - body.head.position;
+            // Turned well away from it, or walked off: bring it back round
+            if (place > 0 || gap.magnitude > 3.2f || Vector3.Angle(gap, ahead) > 65f)
+            {
+                place = Mathf.Max(0, place - 1);
+                Vector3 at = body.head.position + ahead * 1.7f ;
+                if (Physics.Raycast(body.head.position, ahead, out RaycastHit wall, 1.9f, 1, QueryTriggerInteraction.Ignore)) at -= ahead * Mathf.Min(1.2f, 1.9f - wall.distance);
+                banner.transform.SetPositionAndRotation(at, Quaternion.LookRotation(ahead));
+            }
+            if (Time.time > bannerUntil) banner.gameObject.SetActive(false);
+        }
+
+        bool on = s.phase != HuntPhase.Off;
+        if (wristPlate.gameObject.activeSelf != on) wristPlate.gameObject.SetActive(on);
+        int left = Mathf.CeilToInt(hunt.TimeLeft);
+        string clock = left / 60 + ":" + (left % 60).ToString("00");
+        string now = !on ? "" : s.phase switch
+        {
+            HuntPhase.Ready => "STARTS IN " + left,
+            HuntPhase.Play => clock + "\nCORES " + s.Placed + "/" + s.needed,
+            HuntPhase.Lift => "LIFT LEAVES\n" + left,
+            _ => "NEXT ROUND\n" + left
+        };
+        if (now != shown) wrist.text = shown = now;
+
+        string sign = !on ? null : s.phase switch
+        {
+            HuntPhase.Ready => "HUNT  round " + s.round + "\nstarts in " + left,
+            HuntPhase.Play => clock + "    CORES " + s.Placed + " / " + s.needed,
+            HuntPhase.Lift => "GET ON THE LIFT\n" + left,
+            _ => Hunt.Result(s)
+        };
+        if (sign != signShown)
+        {
+            signShown = picker.headline = sign;
+            picker.WriteSign();
+        }
+
+        bool point = role == Role.Survivor && hunt.Playing && Target(hunt, s, out Vector3 goal);
+        if (arrow.gameObject.activeSelf != point) arrow.gameObject.SetActive(point);
+        if (!point) return;
+        Target(hunt, s, out goal);
+        arrow.rotation = Quaternion.Slerp(arrow.rotation, Quaternion.LookRotation(goal - arrow.position), 1f - Mathf.Exp(-Time.deltaTime * 12f));
+    }
+
+    // To the lift when carrying or when it has power, otherwise to the nearest core lying about.
+    bool Target(Hunt hunt, HuntState s, out Vector3 goal)
+    {
+        goal = new Vector3(0, 0.5f, 0);
+        if (s.phase == HuntPhase.Lift) return true;
+        float best = float.MaxValue;
+        for (int i = 0; i < 3; i++)
+        {
+            if (s[i].state == CoreState.Held && s[i].holder == hunt.MyId)
+            {
+                foreach (Transform socket in hunt.sockets)
+                {
+                    float gap = (socket.position - body.head.position).magnitude;
+                    if (gap < best && !hunt.SocketFilled(socket)) { best = gap; goal = socket.position; }
+                }
+                return true;
+            }
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            float far = (s[i].at - body.head.position).magnitude;
+            if (s[i].state != CoreState.Loose || far >= best) continue;
+            best = far;
+            goal = s[i].at;
+        }
+        return best < float.MaxValue;
+    }
+}

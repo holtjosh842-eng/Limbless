@@ -1,0 +1,746 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.XR;
+
+/// <summary>
+/// Hunt: one monster, everyone else carries power cores to the lift and leaves on it. Caught players come back as
+/// Scraps. The host runs the rules. Alone, the same rules run here with workers and a computer monster.
+/// People are known by a number: online it is their network number; alone you are 0, workers 10 and up, the monster 50.
+/// </summary>
+[DefaultExecutionOrder(108)]
+public class Hunt : MonoBehaviour
+{
+    public const int ScrapBody = 3, Me = 0, FirstWorker = 10, Robot = 50;
+    public static Hunt Here { get; private set; }
+    /// <summary>A round is going on, or its result is showing.</summary>
+    public static bool On => Here && Here.State.phase != HuntPhase.Off;
+
+    public MonsterPicker picker;
+    public Online online;
+    public HuntBot bot;
+    public HuntHud hud;
+    public NavMeshData ground;
+    public Transform[] cores, sockets;
+    public Renderer[] lamps;
+    public Material lampOff, lampOn, markMaterial;
+    public Vector3[] coreSpots;
+    [Tooltip("A closed room under the floor, for the monster before a round and for people who were just caught.")] public Vector3 den;
+
+    [Header("Rules")]
+    public float readyTime = 10f;
+    public float playTime = 300f, liftTime = 25f, overTime = 10f, scrapWait = 5f, liftRadius = 4.3f, grabReach = 0.32f;
+
+    HuntState local;
+    readonly Dictionary<int, Role> roles = new Dictionary<int, Role>();
+    readonly Dictionary<int, double> back = new Dictionary<int, double>(), safe = new Dictionary<int, double>();
+    readonly Dictionary<int, int> lastTurn = new Dictionary<int, int>();
+    readonly Dictionary<int, float> marks = new Dictionary<int, float>();
+    readonly Dictionary<int, Transform> markLooks = new Dictionary<int, Transform>();
+    readonly Vector3[] coreSpeed = new Vector3[3], handWas = new Vector3[2], handSpeed = new Vector3[2];
+    readonly bool[] gripWas = new bool[2];
+    readonly int[] mine = { -1, -1 };
+    readonly float[] asked = new float[2];
+    readonly AudioSource[] hums = new AudioSource[3];
+    Runner[] workers;
+    float[] workerRest;
+    NavMeshDataInstance walking;
+    bool wasNet;
+    HuntState seen;
+    Role seenRole;
+    AudioSource voice;
+    AudioClip grab, placed, power, tick, squeal, win, lose, begin;
+    int lastTick;
+
+    // ---- Who and what ----
+
+    static NetMatch Net => NetMatch.Live;
+    public HuntState State => Net ? Net.hunt.Value : local;
+    bool Boss => !Net || Net.IsServer;
+    public double Now => Net ? Net.NetworkManager.ServerTime.Time : Time.timeAsDouble;
+    public float TimeLeft => Mathf.Max(0f, (float)(State.ends - Now));
+    public bool Playing => State.phase == HuntPhase.Play || State.phase == HuntPhase.Lift;
+    public int MyId => Net ? (int)Net.NetworkManager.LocalClientId : Me;
+    public Role MyRole => RoleOf(MyId);
+
+    void Set(HuntState state)
+    {
+        if (Net) Net.hunt.Value = state;
+        else local = state;
+    }
+
+    List<int> Ids()
+    {
+        var ids = new List<int>();
+        if (Net) foreach (NetPlayer p in NetPlayer.All) ids.Add((int)p.OwnerClientId);
+        else
+        {
+            ids.Add(Me);
+            for (int i = 0; i < workers.Length; i++) ids.Add(FirstWorker + i);
+            ids.Add(Robot);
+        }
+        return ids;
+    }
+
+    static NetPlayer Person(int id) => NetPlayer.All.Find(p => (int)p.OwnerClientId == id);
+    Runner Worker(int id) => !Net && id >= FirstWorker && id < FirstWorker + workers.Length ? workers[id - FirstWorker] : null;
+
+    public Role RoleOf(int id)
+    {
+        if (!Net) return roles.TryGetValue(id, out Role role) ? role : Role.None;
+        NetPlayer person = Person(id);
+        return person ? person.role.Value : Role.None;
+    }
+
+    void SetRole(int id, Role role)
+    {
+        if (!Net) { roles[id] = role; return; }
+        NetPlayer person = Person(id);
+        if (person) person.role.Value = role;
+    }
+
+    public Vector3 HeadOf(int id)
+    {
+        if (id == MyId) return picker.body.head.position;
+        if (Net) { NetPlayer person = Person(id); return person ? person.head.position : Vector3.zero; }
+        if (id == Robot) return bot.head.position;
+        return Worker(id).transform.position + Vector3.up * 1.1f;
+    }
+
+    Vector3 HandOf(int id, bool left)
+    {
+        if (id == MyId) return (left ? picker.body.left : picker.body.right).visual.position;
+        if (Net) { NetPlayer person = Person(id); return person ? (left ? person.left : person.right).position : Vector3.zero; }
+        Runner worker = Worker(id);
+        return worker ? worker.CarryPoint : Vector3.zero;
+    }
+
+    Vector3 CorePlace(CoreState core) => core.state == CoreState.Held ? HandOf(core.holder, core.left == 1) + Vector3.up * 0.05f : core.at;
+
+    /// <summary>What workers should be afraid of right now.</summary>
+    public static bool Threat(MonsterPicker picker, out Vector3 where, out float loud)
+    {
+        where = picker.body.head.position;
+        loud = 1f;
+        if (On && Here.bot.isActiveAndEnabled) { where = Here.bot.head.position; return Here.Playing; }
+        Monster monster = picker.Current;
+        if (!monster || !monster.Catches || monster.Unseen || (On && !Here.Playing)) return false;
+        loud = monster.Loudness;
+        return true;
+    }
+
+    // ---- Starting and stopping ----
+
+    void Awake()
+    {
+        Here = this;
+        if (ground) walking = NavMesh.AddNavMeshData(ground);
+        voice = gameObject.AddComponent<AudioSource>();
+        voice.spatialBlend = 0f;
+        voice.volume = 0.6f;
+        float S(float t, float hertz) => Mathf.Sin(2f * Mathf.PI * hertz * t);
+        grab = Synth.Make("Grab", 0.18f, t => S(t, 500f + 1800f * t) * 0.4f * Mathf.Exp(-t * 14f));
+        placed = Synth.Make("Placed", 0.7f, t => (S(t, 110f) * 0.7f + S(t, 220f) * 0.3f) * Mathf.Exp(-t * 7f) + S(t, 660f) * 0.2f * Mathf.Exp(-t * 4f));
+        power = Synth.Make("Power", 2.4f, t => S(t, t % 0.6f < 0.3f ? 392f : 523f) * 0.28f * Mathf.Min(1f, t * 8f));
+        tick = Synth.Make("Tick", 0.06f, t => S(t, 1200f) * 0.35f * Mathf.Exp(-t * 60f));
+        squeal = Synth.Make("Squeal", 0.6f, t => S(t, 900f + 260f * Mathf.Sin(t * 60f)) * 0.35f * Mathf.Exp(-t * 4f));
+        win = Synth.Make("Win", 1.4f, t => S(t, t < 0.2f ? 523f : t < 0.4f ? 659f : t < 0.6f ? 784f : 1047f) * 0.35f * Mathf.Exp(-Mathf.Max(0f, t - 0.6f) * 3f));
+        lose = Synth.Make("Lose", 1.4f, t => S(t, t < 0.3f ? 330f : t < 0.6f ? 294f : 220f) * 0.35f * Mathf.Exp(-Mathf.Max(0f, t - 0.6f) * 3f));
+        begin = Synth.Make("Begin", 1.6f, t => (S(t, 73f) + S(t, 110f) * 0.6f + S(t, 78f) * 0.4f) * 0.35f * Mathf.Sin(Mathf.PI * t / 1.6f));
+        AudioClip hum = Synth.Make("Hum", 1f, t => (S(t, 96f) * 0.5f + S(t, 192f) * 0.25f + S(t, 384f) * 0.12f * (1f + S(t, 4f))) * Mathf.Min(1f, t * 100f));
+        for (int i = 0; i < 3; i++)
+        {
+            hums[i] = cores[i].gameObject.AddComponent<AudioSource>();
+            hums[i].clip = hum;
+            hums[i].loop = true;
+            hums[i].spatialBlend = 1f;
+            hums[i].minDistance = 1.2f;
+            hums[i].maxDistance = 14f;
+            hums[i].rolloffMode = AudioRolloffMode.Linear;
+            hums[i].volume = 0.5f;
+        }
+    }
+
+    void OnDestroy()
+    {
+        walking.Remove();
+        if (Here == this) Here = null;
+    }
+
+    void Start()
+    {
+        workers = FindObjectsByType<Runner>();
+        workerRest = new float[workers.Length];
+        bot.gameObject.SetActive(false);
+        ShowCores();
+    }
+
+    /// <summary>The big button: starts a hunt, or ends it. Anyone may start; only the host may end.</summary>
+    public void Press()
+    {
+        if (!Boss) { NetPlayer.Mine.StartHuntRpc(); return; }
+        if (On) Stop(); else Begin();
+    }
+
+    /// <summary>Why a hunt can't start, or empty.</summary>
+    public string Missing => Net && NetPlayer.All.Count < 2 ? "a friend has to join first" : "";
+
+    public void Begin()
+    {
+        if (!Boss || On || Missing != "") return;
+        lastTurn.Clear();
+        local.round = 0;
+        NewRound();
+    }
+
+    public void Stop()
+    {
+        if (!Boss) return;
+        foreach (int id in Ids()) SetRole(id, Role.None);
+        Set(new HuntState { round = State.round });
+        ClearUp();
+    }
+
+    void ClearUp()
+    {
+        back.Clear();
+        safe.Clear();
+        roles.Clear();
+        bot.gameObject.SetActive(false);
+        foreach (Runner worker in workers) worker.ComeBack();
+    }
+
+    void NewRound()
+    {
+        ClearUp();
+        var s = new HuntState { round = State.round + 1, phase = HuntPhase.Ready, ends = Now + readyTime };
+        List<int> ids = Ids();
+        // Whoever has waited longest is the monster. Alone, you and the computer take turns.
+        if (Net)
+        {
+            float best = float.MaxValue;
+            foreach (int id in ids)
+            {
+                float score = (lastTurn.TryGetValue(id, out int turn) ? turn : -1) + Random.value * 0.5f;
+                if (score < best) { best = score; s.monster = id; }
+            }
+        }
+        else s.monster = s.round % 2 == 1 ? Robot : Me;
+        lastTurn[s.monster] = s.round;
+
+        s.choiceA = (byte)Random.Range(0, ScrapBody);
+        s.choiceB = (byte)((s.choiceA + Random.Range(1, ScrapBody)) % ScrapBody);
+        int survivors = 0;
+        foreach (int id in ids)
+        {
+            bool plays = id == s.monster || (id != Robot && (s.monster == Me || id != FirstWorker + workers.Length - 1));
+            SetRole(id, id == s.monster ? Role.Monster : plays ? Role.Survivor : Role.None);
+            if (id != s.monster && plays) survivors++;
+            Runner worker = Worker(id);
+            if (worker && !plays) worker.SitOut();
+        }
+        s.needed = (byte)(survivors == 1 ? 2 : 3);
+
+        // Cores start in different places, away from the lift
+        var spots = new List<Vector3>(coreSpots);
+        for (int i = 0; i < 3; i++)
+        {
+            int pick = Random.Range(0, spots.Count);
+            // With only one survivor there are only two cores, so the third stays in its socket.
+            s[i] = i < s.needed ? new CoreState { at = spots[pick] } : new CoreState { state = CoreState.Placed, at = sockets[i].position };
+            if (i >= s.needed) s.needed = 3;
+            coreSpeed[i] = Vector3.zero;
+            spots.RemoveAt(pick);
+        }
+        for (int i = 0; i < workers.Length; i++)
+        {
+            workerRest[i] = Random.Range(6f, 18f);
+            if (RoleOf(FirstWorker + i) == Role.Survivor) workers[i].PutAt(StartSpot(i + 1) - Vector3.up * 0.8f);
+        }
+        Set(s);
+    }
+
+    void Finish(HuntState s, HuntResult result)
+    {
+        s.phase = HuntPhase.Over;
+        s.result = result;
+        s.ends = Now + overTime;
+        Set(s);
+        bot.gameObject.SetActive(false);
+    }
+
+    // ---- The rules, run by the host ----
+
+    void Run(float dt)
+    {
+        HuntState s = State;
+        if (s.phase == HuntPhase.Off) return;
+        if (Net && NetPlayer.All.Count < 2) { Stop(); return; }
+
+        if (s.phase == HuntPhase.Over)
+        {
+            if (Now >= s.ends) NewRound();
+            return;
+        }
+
+        // People who join late, and people whose wait is over
+        foreach (int id in Ids())
+        {
+            Role role = RoleOf(id);
+            if (Net && role == Role.None) SetRole(id, s.phase == HuntPhase.Ready ? Role.Survivor : Role.Scrap);
+            if (role == Role.Caught && back.TryGetValue(id, out double when) && Now >= when) SetRole(id, Role.Scrap);
+        }
+        if (Net && !Person(s.monster)) { Finish(s, HuntResult.MonsterLeft); return; }
+
+        if (s.phase == HuntPhase.Ready)
+        {
+            if (Now < s.ends) return;
+            s.phase = HuntPhase.Play;
+            s.ends = Now + playTime;
+            if (s.monster == Robot) bot.Appear(FarFrom(Role.Survivor));
+            Set(s);
+            return;
+        }
+
+        MoveCores(ref s, dt);
+        if (!Net) ThinkForWorkers(ref s, dt);
+
+        int alive = 0, aboard = 0;
+        foreach (int id in Ids())
+            if (RoleOf(id) == Role.Survivor)
+            {
+                alive++;
+                if (OnLift(HeadOf(id))) aboard++;
+            }
+
+        if (alive == 0) { Finish(s, HuntResult.AllCaught); return; }
+        if (s.phase == HuntPhase.Play && s.Placed >= s.needed)
+        {
+            s.phase = HuntPhase.Lift;
+            s.ends = Now + liftTime;
+        }
+        else if (s.phase == HuntPhase.Lift)
+        {
+            // Nobody left to wait for
+            if (aboard == alive) s.ends = System.Math.Min(s.ends, Now + 3.0);
+            if (Now >= s.ends)
+            {
+                foreach (int id in Ids())
+                    if (RoleOf(id) == Role.Survivor && OnLift(HeadOf(id))) SetRole(id, Role.Escaped);
+                s.escaped = (byte)aboard;
+                Finish(s, aboard > 0 ? HuntResult.Escaped : HuntResult.LiftEmpty);
+                return;
+            }
+        }
+        else if (Now >= s.ends) { Finish(s, HuntResult.TimeUp); return; }
+        Set(s);
+    }
+
+    public bool OnLift(Vector3 head) => new Vector2(head.x, head.z).magnitude < liftRadius && head.y > 0f && head.y < 3f;
+
+    void MoveCores(ref HuntState s, float dt)
+    {
+        const float r = 0.13f;
+        for (int i = 0; i < 3; i++)
+        {
+            CoreState core = s[i];
+            if (core.state == CoreState.Placed) continue;
+            if (core.state == CoreState.Held)
+            {
+                if (RoleOf(core.holder) != Role.Survivor) core = LetGo(core, i, Vector3.zero);
+            }
+            else if (coreSpeed[i] != Vector3.zero)
+            {
+                coreSpeed[i] += Vector3.down * (9.81f * dt);
+                Vector3 step = coreSpeed[i] * dt;
+                if (Physics.SphereCast(core.at, r * 0.95f, step.normalized, out RaycastHit hit, step.magnitude + 0.01f, 1, QueryTriggerInteraction.Ignore))
+                {
+                    core.at += step.normalized * Mathf.Max(0f, hit.distance - 0.01f) + hit.normal * 0.002f;
+                    Vector3 into = Vector3.Project(coreSpeed[i], hit.normal);
+                    coreSpeed[i] = (coreSpeed[i] - into) * 0.8f - into * 0.35f;
+                    if (hit.normal.y > 0.6f && coreSpeed[i].magnitude < 0.35f) coreSpeed[i] = Vector3.zero;
+                }
+                else core.at += step;
+                if (core.at.y < -1f) { core.at = coreSpots[Random.Range(0, coreSpots.Length)]; coreSpeed[i] = Vector3.zero; }
+            }
+
+            Vector3 at = CorePlace(core);
+            float reach = core.state == CoreState.Held && Worker(core.holder) ? 1.3f : 0.5f;
+            for (int k = 0; k < sockets.Length; k++)
+            {
+                if ((at - sockets[k].position).magnitude > reach || Filled(s, k)) continue;
+                core = new CoreState { state = CoreState.Placed, at = sockets[k].position };
+                break;
+            }
+            s[i] = core;
+        }
+    }
+
+    bool Filled(HuntState s, int socket)
+    {
+        for (int i = 0; i < 3; i++)
+            if (s[i].state == CoreState.Placed && (s[i].at - sockets[socket].position).sqrMagnitude < 0.01f) return true;
+        return false;
+    }
+
+    public bool SocketFilled(Transform socket) => Filled(State, System.Array.IndexOf(sockets, socket));
+
+    CoreState LetGo(CoreState core, int index, Vector3 speed)
+    {
+        Vector3 at = CorePlace(core), head = HeadOf(core.holder);
+        // Never let go of it inside a wall, or down where caught people wait
+        if (at.y < 0.14f || Physics.CheckSphere(at, 0.12f, 1, QueryTriggerInteraction.Ignore)) at = head.y > 0.2f ? head : core.at;
+        coreSpeed[index] = Vector3.ClampMagnitude(speed, 8f) + Vector3.up * 0.01f;
+        return new CoreState { at = at };
+    }
+
+    /// <summary>Host only: someone wants to pick up a core.</summary>
+    public void Grab(int id, int index, bool left)
+    {
+        HuntState s = State;
+        if (!Boss || !Playing || index < 0 || index > 2 || s[index].state != CoreState.Loose || RoleOf(id) != Role.Survivor) return;
+        if ((HeadOf(id) - s[index].at).magnitude > 2.5f) return;
+        s[index] = new CoreState { state = CoreState.Held, holder = id, left = (byte)(left ? 1 : 0), at = s[index].at };
+        Set(s);
+    }
+
+    /// <summary>Host only: someone let go of a core.</summary>
+    public void Drop(int id, int index, Vector3 speed)
+    {
+        HuntState s = State;
+        if (!Boss || !On || index < 0 || index > 2 || s[index].state != CoreState.Held || s[index].holder != id) return;
+        s[index] = LetGo(s[index], index, speed);
+        Set(s);
+    }
+
+    /// <summary>Host only: makes someone drop whatever they are carrying.</summary>
+    public void DropAll(int id)
+    {
+        for (int i = 0; i < 3; i++) Drop(id, i, Vector3.up * 2f + Random.insideUnitSphere);
+    }
+
+    /// <summary>Host only: the monster got someone. False if that isn't allowed right now.</summary>
+    public bool Caught(int id)
+    {
+        if (!Boss || !Playing || RoleOf(id) != Role.Survivor) return false;
+        DropAll(id);
+        SetRole(id, Role.Caught);
+        // Workers stay out for the rest of the round. People come back as Scraps.
+        if (!Worker(id)) back[id] = Now + scrapWait;
+        return true;
+    }
+
+    /// <summary>Host only: a Scrap touched someone. They drop their core and everyone can see where they are.</summary>
+    public void Tag(int id)
+    {
+        if (!Boss || !Playing || RoleOf(id) != Role.Survivor || (safe.TryGetValue(id, out double until) && Now < until)) return;
+        safe[id] = Now + 4.0;
+        DropAll(id);
+        Runner worker = Worker(id);
+        if (worker) worker.Knock(1.2f);
+        if (Net) Person(id).MarkedRpc(); else Mark(id);
+    }
+
+    /// <summary>Shows a mark over someone's head for a few seconds.</summary>
+    public void Mark(int id)
+    {
+        marks[id] = Time.time + 4f;
+        AudioSource.PlayClipAtPoint(squeal, HeadOf(id));
+        if (id != MyId) return;
+        hud.Say("A SCRAP GOT YOU!\neveryone can see you", 2.5f);
+        Monster.Buzz(XRNode.LeftHand, 0.8f, 0.3f);
+        Monster.Buzz(XRNode.RightHand, 0.8f, 0.3f);
+    }
+
+    // Workers fetch cores, bring them to the lift, and get on it when it has power.
+    void ThinkForWorkers(ref HuntState s, float dt)
+    {
+        for (int w = 0; w < workers.Length; w++)
+        {
+            int id = FirstWorker + w;
+            Runner worker = workers[w];
+            worker.goal = null;
+            if (RoleOf(id) != Role.Survivor) continue;
+            if (s.phase == HuntPhase.Lift)
+            {
+                worker.goal = Quaternion.Euler(0, w * 120f + 60f, 0) * Vector3.forward * 3.1f;
+                continue;
+            }
+            workerRest[w] -= dt;
+            int carrying = -1, nearest = -1;
+            float best = float.MaxValue;
+            for (int i = 0; i < 3; i++)
+            {
+                if (s[i].state == CoreState.Held && s[i].holder == id)
+                {
+                    if (worker.Down) { s[i] = LetGo(s[i], i, Vector3.up * 2f + Random.insideUnitSphere); workerRest[w] = 2f; }
+                    else carrying = i;
+                }
+                if (s[i].state != CoreState.Loose) continue;
+                float far = (s[i].at - worker.transform.position).magnitude;
+                for (int other = 0; other < w; other++) if (workers[other].goal is Vector3 g && (g - s[i].at).magnitude < 1f) far += 100f;
+                if (far < best) { best = far; nearest = i; }
+            }
+            if (carrying >= 0)
+            {
+                best = float.MaxValue;
+                for (int k = 0; k < sockets.Length; k++)
+                {
+                    float far = (sockets[k].position - worker.transform.position).magnitude;
+                    if (!Filled(s, k) && far < best) { best = far; worker.goal = sockets[k].position; }
+                }
+                workerRest[w] = Random.Range(6f, 16f);
+            }
+            else if (nearest >= 0 && best < 90f && workerRest[w] <= 0f)
+            {
+                worker.goal = s[nearest].at;
+                if (best < 1.5f && !worker.Down) s[nearest] = new CoreState { state = CoreState.Held, holder = id, at = s[nearest].at };
+            }
+        }
+    }
+
+    // ---- What this player sees and does ----
+
+    void Update()
+    {
+        if (wasNet != (bool)Net)
+        {
+            // Went online or left: whatever was going on here is over.
+            wasNet = Net;
+            local = default;
+            ClearUp();
+        }
+        else if (!Net && On && online.network.IsListening) { local = default; ClearUp(); }
+
+        if (Boss) Run(Mathf.Min(Time.deltaTime, 0.05f));
+        HuntState s = State;
+        Role role = s.phase == HuntPhase.Off ? Role.None : MyRole;
+        if (role != seenRole || s.round != seen.round || s.phase != seen.phase) Change(s, role);
+        Listen(s);
+        seen = s;
+        seenRole = role;
+        UseHands(s, role);
+        ShowCores();
+        ShowMarks();
+        hud.Show(this, s, role);
+    }
+
+    void Change(HuntState s, Role role)
+    {
+        bool newRound = s.round != seen.round && s.phase != HuntPhase.Off;
+        if (role != seenRole || newRound)
+            switch (role)
+            {
+                case Role.None:
+                    picker.Pick(-1);
+                    // Stopped while waiting under the floor
+                    if (picker.body.head.position.y < 0f) GoTo(StartSpot(0));
+                    break;
+                case Role.Survivor:
+                    picker.Pick(-1);
+                    GoTo(StartSpot(Net ? NetPlayer.Mine.slot.Value : 0));
+                    hud.Say("SURVIVOR\ncarry the power cores to the lift\ngrip a core to hold it", 5f);
+                    break;
+                case Role.Monster:
+                    picker.Pick(s.choiceA);
+                    GoTo(den);
+                    hud.Say("YOU ARE THE MONSTER\n" + Name(s.choiceA) + "   press A for " + Name(s.choiceB), 6f);
+                    break;
+                case Role.Caught:
+                    picker.Pick(-1);
+                    GoTo(den);
+                    hud.Say("CAUGHT!\nyou come back as a Scrap", scrapWait - 0.5f);
+                    break;
+                case Role.Scrap:
+                    picker.Pick(ScrapBody);
+                    GoTo(FarFrom(Role.Survivor));
+                    hud.Say("SCRAP\ntouch survivors: they drop their core\nand the monster sees them", 5f);
+                    break;
+            }
+        if (s.phase == HuntPhase.Play && seen.phase == HuntPhase.Ready)
+        {
+            voice.PlayOneShot(begin);
+            if (role == Role.Monster) { GoTo(FarFrom(Role.Survivor)); hud.Say("CATCH THEM", 2f); }
+            else if (role == Role.Survivor) hud.Say("IT'S COMING", 2f);
+        }
+        if (s.phase == HuntPhase.Lift && seen.phase == HuntPhase.Play)
+            hud.Say(role == Role.Survivor ? "THE LIFT HAS POWER\nget on it!" : "THE LIFT HAS POWER\nstop them!", 4f);
+        if (s.phase == HuntPhase.Over && seen.phase != HuntPhase.Over)
+        {
+            bool survivorsWon = s.result == HuntResult.Escaped || s.result == HuntResult.MonsterLeft;
+            bool good = role == Role.Escaped || (survivorsWon && role == Role.Survivor && s.result == HuntResult.MonsterLeft) || (!survivorsWon && (role == Role.Monster || role == Role.Scrap));
+            voice.PlayOneShot(good ? win : lose);
+            hud.Say(Result(s) + (role == Role.Survivor && s.result == HuntResult.Escaped ? "\nyou missed the lift" : ""), overTime - 2f);
+            if (role == Role.Caught) GoTo(StartSpot(0));
+        }
+    }
+
+    public static string Result(HuntState s) => s.result switch
+    {
+        HuntResult.Escaped => (s.escaped == 1 ? "1 SURVIVOR" : s.escaped + " SURVIVORS") + " ESCAPED",
+        HuntResult.AllCaught => "MONSTER WINS\neveryone was caught",
+        HuntResult.TimeUp => "MONSTER WINS\nout of time",
+        HuntResult.LiftEmpty => "MONSTER WINS\nthe lift left empty",
+        HuntResult.MonsterLeft => "THE MONSTER LEFT\nsurvivors win",
+        _ => ""
+    };
+
+    public string Name(int body) => picker.monsters[body].Title;
+
+    void Listen(HuntState s)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            if (s[i].state == seen[i].state || s.round != seen.round) continue;
+            if (s[i].state == CoreState.Placed) voice.PlayOneShot(placed);
+            else if (s[i].state == CoreState.Held) AudioSource.PlayClipAtPoint(grab, cores[i].position);
+        }
+        if (s.phase == HuntPhase.Lift && seen.phase != HuntPhase.Lift) voice.PlayOneShot(power);
+        int left = Mathf.CeilToInt(TimeLeft);
+        bool hurry = s.phase == HuntPhase.Lift || s.phase == HuntPhase.Ready || s.phase == HuntPhase.Play;
+        if (hurry && left != lastTick && left > 0 && left <= 5) voice.PlayOneShot(tick);
+        lastTick = left;
+    }
+
+    void UseHands(HuntState s, Role role)
+    {
+        for (int h = 0; h < 2; h++)
+        {
+            ArmLocomotion.Hand hand = h == 0 ? picker.body.left : picker.body.right;
+            Vector3 at = hand.visual.position;
+            handSpeed[h] = Vector3.Lerp(handSpeed[h], (at - handWas[h]) / Mathf.Max(Time.deltaTime, 0.001f), 0.4f);
+            handWas[h] = at;
+            bool pressed = hand.gripHeld && !gripWas[h];
+            gripWas[h] = hand.gripHeld;
+
+            if (mine[h] >= 0)
+            {
+                CoreState core = s[mine[h]];
+                bool have = core.state == CoreState.Held && core.holder == MyId && core.left == (h == 0 ? 1 : 0);
+                if (have && !hand.gripHeld)
+                {
+                    if (Boss) Drop(MyId, mine[h], handSpeed[h] * 1.2f); else NetPlayer.Mine.DropCoreRpc((byte)mine[h], handSpeed[h] * 1.2f);
+                    mine[h] = -1;
+                }
+                // Lost it, or the host never gave it to us
+                else if (!have && Time.time - asked[h] > 1f) mine[h] = -1;
+                continue;
+            }
+            if (!pressed || role != Role.Survivor || !Playing) continue;
+            int best = -1;
+            float near = grabReach;
+            for (int i = 0; i < 3; i++)
+            {
+                float far = (s[i].at - at).magnitude;
+                if (s[i].state == CoreState.Loose && far < near) { near = far; best = i; }
+            }
+            if (best < 0) continue;
+            mine[h] = best;
+            asked[h] = Time.time;
+            Monster.Buzz(h == 0 ? XRNode.LeftHand : XRNode.RightHand, 0.6f, 0.08f);
+            if (Boss) Grab(MyId, best, h == 0); else NetPlayer.Mine.GrabCoreRpc((byte)best, h == 0);
+        }
+    }
+
+    /// <summary>A button press as the monster, before the round starts: swap between the two on offer.</summary>
+    public void SwapMonster()
+    {
+        HuntState s = State;
+        if (s.phase != HuntPhase.Ready || MyRole != Role.Monster) return;
+        int now = System.Array.IndexOf(picker.monsters, picker.Current), other = now == s.choiceA ? s.choiceB : s.choiceA;
+        picker.Pick(other);
+        hud.Say(Name(other) + "\n" + picker.Current.Help, 4f);
+    }
+
+    void ShowCores()
+    {
+        HuntState s = State;
+        for (int i = 0; i < 3; i++)
+        {
+            bool show = s.phase != HuntPhase.Off;
+            if (cores[i].gameObject.activeSelf != show) cores[i].gameObject.SetActive(show);
+            if (!show) continue;
+            Vector3 want = CorePlace(s[i]);
+            bool smooth = s[i].state == CoreState.Loose && !Boss && (cores[i].position - want).magnitude < 2f;
+            cores[i].position = smooth ? Vector3.Lerp(cores[i].position, want, 1f - Mathf.Exp(-Time.deltaTime * 20f)) : want;
+            if (s[i].state == CoreState.Placed) cores[i].rotation = Quaternion.Euler(0, Time.time * 90f, 0);
+            else if (s[i].state == CoreState.Held && s[i].holder == MyId) cores[i].rotation = (s[i].left == 1 ? picker.body.left : picker.body.right).visual.rotation;
+            bool hum = s[i].state != CoreState.Placed;
+            if (hums[i].isPlaying != hum) { if (hum) hums[i].Play(); else hums[i].Stop(); }
+        }
+        for (int k = 0; k < lamps.Length; k++)
+        {
+            Material want = s.phase != HuntPhase.Off && Filled(s, k) ? lampOn : lampOff;
+            if (lamps[k].sharedMaterial != want) lamps[k].sharedMaterial = want;
+        }
+    }
+
+    void ShowMarks()
+    {
+        foreach (KeyValuePair<int, float> mark in marks)
+        {
+            bool show = Playing && Time.time < mark.Value && mark.Key != MyId && RoleOf(mark.Key) == Role.Survivor;
+            if (!markLooks.TryGetValue(mark.Key, out Transform look))
+            {
+                if (!show) continue;
+                look = GameObject.CreatePrimitive(PrimitiveType.Cube).transform;
+                Destroy(look.GetComponent<Collider>());
+                look.localScale = new Vector3(0.14f, 0.5f, 0.14f);
+                look.GetComponent<Renderer>().sharedMaterial = markMaterial;
+                markLooks[mark.Key] = look;
+            }
+            look.gameObject.SetActive(show);
+            if (show) look.SetPositionAndRotation(HeadOf(mark.Key) + Vector3.up * (0.75f + 0.08f * Mathf.Sin(Time.time * 8f)), Quaternion.Euler(0, Time.time * 200f, 0));
+        }
+    }
+
+    /// <summary>Everyone the monster can still catch.</summary>
+    public void Survivors(List<int> into)
+    {
+        foreach (int id in Ids()) if (RoleOf(id) == Role.Survivor) into.Add(id);
+    }
+
+    /// <summary>A caught worker drops through the floor.</summary>
+    public void WorkerFell(int id)
+    {
+        Runner worker = Worker(id);
+        if (worker) worker.FallAway();
+    }
+
+    public int NumberOf(Runner worker) => FirstWorker + System.Array.IndexOf(workers, worker);
+
+    /// <summary>Somewhere worth looking: often near a core that hasn't been delivered.</summary>
+    public Vector3 Prowl()
+    {
+        CoreState core = State[Random.Range(0, 3)];
+        if (core.state != CoreState.Placed && Random.value < 0.4f) return CorePlace(core) + Quaternion.Euler(0, Random.Range(0, 360), 0) * Vector3.forward * 3f;
+        return Quaternion.Euler(0, Random.Range(0, 360), 0) * Vector3.forward * Random.Range(6f, 17f);
+    }
+
+    // ---- Places ----
+
+    void GoTo(Vector3 place)
+    {
+        if (NetPlayer.Mine) NetPlayer.Mine.GoTo(place);
+        else picker.body.Teleport(place);
+    }
+
+    static Vector3 StartSpot(int index) => Quaternion.Euler(0, 180f + (index % 2 == 0 ? 1 : -1) * ((index + 1) / 2) * 18f, 0) * new Vector3(0, 0.8f, 6.3f);
+
+    /// <summary>A clear place on the floor as far as possible from everyone with this role.</summary>
+    public Vector3 FarFrom(Role role)
+    {
+        Vector3 best = StartSpot(0);
+        float bestScore = float.MinValue;
+        for (int i = 0; i < 32; i++)
+        {
+            Vector3 place = Quaternion.Euler(0, i * 22.5f, 0) * new Vector3(0, 0.8f, i < 16 ? 9.5f : 13.5f);
+            if (Physics.CheckSphere(place, 0.55f, 1, QueryTriggerInteraction.Ignore)) continue;
+            float near = 99f;
+            foreach (int id in Ids()) if (RoleOf(id) == role) near = Mathf.Min(near, (HeadOf(id) - place).magnitude);
+            float score = Mathf.Min(near, 16f) + Random.value;
+            if (score > bestScore) { bestScore = score; best = place; }
+        }
+        return best;
+    }
+}

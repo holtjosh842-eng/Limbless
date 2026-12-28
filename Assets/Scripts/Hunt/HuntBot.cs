@@ -1,0 +1,215 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// The computer's Lope, for playing alone. It prowls, goes towards noises, chases whoever it sees, and pounces after a
+/// warning sound. It is a little slower than a player, so running and climbing both work.
+/// </summary>
+[DefaultExecutionOrder(107)]
+public class HuntBot : MonoBehaviour
+{
+    public Hunt hunt;
+    public Transform head, left, right;
+    public RodBody look;
+    public float prowlSpeed = 2.3f, chaseSpeed = 4.2f, sight = 13f, hearing = 11f, catchDistance = 0.85f;
+    [Tooltip("Seconds of warning before a pounce, and the rest after one.")] public float warning = 0.7f, rest = 2.2f;
+
+    readonly Walker walker = new Walker();
+    readonly List<int> prey = new List<int>();
+    Vector3 feet, facing = Vector3.forward, goal, leapFrom, leapTo;
+    float stride, forget, warn = -1f, leap = -1f, tired, idle, growl;
+    int target = -1, steps;
+    AudioSource voice;
+    AudioClip thud, ready, whoosh, breath;
+
+    public bool Chasing => target >= 0;
+
+    void Awake()
+    {
+        voice = head.gameObject.AddComponent<AudioSource>();
+        voice.spatialBlend = 1f;
+        voice.minDistance = 2f;
+        voice.maxDistance = 30f;
+        thud = Synth.Make("Bot Step", 0.16f, t => Mathf.Sin(2f * Mathf.PI * 60f * t) * Mathf.Exp(-t * 24f));
+        ready = Synth.Make("Bot Ready", 0.7f, t => Mathf.Sin(2f * Mathf.PI * (160f + 420f * t) * t) * 0.6f * Mathf.Min(1f, t * 6f));
+        whoosh = Synth.Make("Bot Leap", 0.5f, t => (Mathf.PerlinNoise(t * 900f, 0f) - 0.5f) * 1.2f * Mathf.Sin(Mathf.PI * t / 0.5f));
+        breath = Synth.Make("Bot Growl", 1.1f, t => (Mathf.Sin(2f * Mathf.PI * (74f * t + 0.8f * Mathf.Sin(t * 50f))) * 0.6f + (Mathf.PerlinNoise(t * 700f, 5f) - 0.5f) * 0.5f) * Mathf.Sin(Mathf.PI * t / 1.1f));
+    }
+
+    void OnEnable() => HandSounds.Tapped += Hear;
+    void OnDisable() => HandSounds.Tapped -= Hear;
+
+    public void Appear(Vector3 place)
+    {
+        feet = place - Vector3.up * 0.8f;
+        Walker.Step(ref feet, Vector3.zero);
+        goal = feet;
+        target = -1;
+        warn = leap = -1f;
+        tired = 1f;
+        head.position = feet + Vector3.up * 0.75f;
+        left.position = right.position = head.position;
+        gameObject.SetActive(true);
+        look.gameObject.SetActive(true);
+    }
+
+    // The player's hands knocking on things. Louder carries further.
+    void Hear(bool leftHand, int kind, float loud)
+    {
+        if (hunt.MyRole != Role.Survivor || target >= 0) return;
+        float muffled = kind == (int)MoveSurface.Sound.Soft ? 0.3f : kind == (int)MoveSurface.Sound.Metal ? 1.4f : 1f;
+        Vector3 at = hunt.HeadOf(hunt.MyId);
+        if ((at - head.position).magnitude < hearing * loud * muffled) goal = at;
+    }
+
+    void Update()
+    {
+        if (!hunt.Playing) return;
+        float dt = Mathf.Min(Time.deltaTime, 0.05f);
+        tired -= dt;
+        FindPrey();
+        if (leap >= 0f) Leaping(dt);
+        else if (warn >= 0f) Warning(dt);
+        else Walk(dt);
+        Animate(dt);
+        foreach (int id in prey)
+        {
+            Vector3 gap = hunt.HeadOf(id) - head.position;
+            if (new Vector2(gap.x, gap.z).magnitude > catchDistance || Mathf.Abs(gap.y) > 0.9f || !Clear(hunt.HeadOf(id))) continue;
+            if (hunt.Caught(id)) Got(id);
+            break;
+        }
+    }
+
+    void Got(int id)
+    {
+        target = -1;
+        tired = rest;
+        idle = 1.5f;
+        hunt.WorkerFell(id);
+    }
+
+    bool Clear(Vector3 to) => !Physics.Linecast(head.position, to, 1, QueryTriggerInteraction.Ignore);
+
+    void FindPrey()
+    {
+        prey.Clear();
+        hunt.Survivors(prey);
+        float best = float.MaxValue;
+        int found = -1;
+        foreach (int id in prey)
+        {
+            Vector3 to = hunt.HeadOf(id) - head.position;
+            float far = to.magnitude;
+            bool inFront = Vector3.Dot(to.normalized, facing) > -0.1f || far < 3.5f;
+            if (far > sight || !inFront || !Clear(hunt.HeadOf(id))) continue;
+            // Stays on whoever it is already after, unless someone is much closer
+            float score = far * (id == target ? 0.6f : 1f);
+            if (score < best) { best = score; found = id; }
+        }
+        if (found >= 0)
+        {
+            if (target < 0) { voice.pitch = 1f; voice.PlayOneShot(breath); }
+            target = found;
+            forget = 2.5f;
+            goal = hunt.HeadOf(found);
+        }
+        else if (target >= 0)
+        {
+            forget -= Time.deltaTime;
+            if (forget > 0f && prey.Contains(target)) goal = hunt.HeadOf(target);
+            else target = -1;
+        }
+    }
+
+    void Walk(float dt)
+    {
+        idle -= dt;
+        if (idle > 0f) return;
+        Vector3 flat = goal - feet;
+        flat.y = 0f;
+        if (target < 0 && flat.magnitude < 1f)
+        {
+            goal = hunt.Prowl();
+            idle = Random.Range(0.3f, 1.4f);
+            return;
+        }
+        if (target >= 0 && tired <= 0f && flat.magnitude < 4.5f && Mathf.Abs(goal.y - feet.y) < 3.2f && Clear(goal))
+        {
+            warn = 0f;
+            voice.pitch = 1f;
+            voice.PlayOneShot(ready);
+            return;
+        }
+        Vector3 way = walker.Direction(feet, goal);
+        if (way == Vector3.zero)
+        {
+            // As near as it can get on foot: wait below, then lose interest
+            if (target < 0) goal = hunt.Prowl();
+            return;
+        }
+        float speed = target >= 0 ? chaseSpeed : prowlSpeed;
+        facing = Vector3.Slerp(facing, way, 1f - Mathf.Exp(-dt * 7f)).normalized;
+        Walker.Step(ref feet, way * (speed * dt));
+        stride += dt * speed * 0.55f;
+        if ((int)(stride * 2f) == steps) return;
+        steps = (int)(stride * 2f);
+        voice.pitch = target >= 0 ? 1.3f : 0.9f;
+        voice.PlayOneShot(thud, target >= 0 ? 0.9f : 0.5f);
+    }
+
+    void Warning(float dt)
+    {
+        warn += dt;
+        Vector3 flat = goal - feet;
+        flat.y = 0f;
+        if (flat.sqrMagnitude > 0.01f) facing = Vector3.Slerp(facing, flat.normalized, 1f - Mathf.Exp(-dt * 10f));
+        if (warn < warning) return;
+        warn = -1f;
+        leap = 0f;
+        leapFrom = feet;
+        // Aimed where you were, not where you are going: dodge sideways
+        leapTo = goal - Vector3.up * 0.6f;
+        voice.PlayOneShot(whoosh);
+    }
+
+    void Leaping(float dt)
+    {
+        const float time = 0.55f;
+        leap += dt / time;
+        Vector3 at = Vector3.Lerp(leapFrom, leapTo, Mathf.Min(leap, 1f)) + Vector3.up * (Mathf.Sin(Mathf.Clamp01(leap) * Mathf.PI) * 0.8f);
+        bool blocked = Physics.Linecast(feet + Vector3.up * 0.5f, at + Vector3.up * 0.5f, 1, QueryTriggerInteraction.Ignore);
+        if (!blocked) feet = at;
+        if (leap < 1f && !blocked) return;
+        // Back down to the nearest place it can stand
+        if (Physics.Raycast(feet + Vector3.up * 0.4f, Vector3.down, out RaycastHit floor, 20f, 1, QueryTriggerInteraction.Ignore)) feet = floor.point;
+        Walker.Step(ref feet, Vector3.zero);
+        leap = -1f;
+        tired = rest + 1f;
+        idle = rest * 0.5f;
+    }
+
+    void Animate(float dt)
+    {
+        float crouch = warn >= 0f ? 0.25f : 0f, bob = Mathf.Sin(stride * Mathf.PI * 2f) * 0.04f;
+        head.position = Vector3.Lerp(head.position, feet + Vector3.up * (0.78f - crouch + bob), 1f - Mathf.Exp(-dt * 25f));
+        Vector3 at = target >= 0 ? goal - head.position : facing;
+        Quaternion turn = Quaternion.LookRotation(Vector3.Slerp(facing, at.sqrMagnitude < 0.01f ? facing : at.normalized, 0.4f), Vector3.up);
+        head.rotation = Quaternion.Slerp(head.rotation, turn, 1f - Mathf.Exp(-dt * 9f));
+        Hand(left, 0f, -1f, dt);
+        Hand(right, 0.5f, 1f, dt);
+        growl -= dt;
+        if (growl > 0f || target < 0) return;
+        growl = Random.Range(2.5f, 5f);
+        voice.PlayOneShot(breath, 0.7f);
+    }
+
+    void Hand(Transform hand, float shift, float side, float dt)
+    {
+        float t = (stride + shift) % 1f * Mathf.PI * 2f;
+        Vector3 want = feet + facing * (0.35f + Mathf.Cos(t) * 0.4f) + Vector3.Cross(Vector3.up, facing) * (0.24f * side) + Vector3.up * (0.05f + Mathf.Max(0f, -Mathf.Sin(t)) * 0.22f);
+        if (leap >= 0f) want = head.position + facing * 0.7f + Vector3.Cross(Vector3.up, facing) * (0.2f * side) - Vector3.up * 0.1f;
+        hand.position = Vector3.Lerp(hand.position, want, 1f - Mathf.Exp(-dt * 22f));
+        hand.rotation = Quaternion.LookRotation(facing);
+    }
+}

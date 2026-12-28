@@ -1,5 +1,57 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1 &28767431222515425
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6902475035673698776}
+  - component: {fileID: 7898321068203475750}
+  m_Layer: 0
+  m_Name: Scrap
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &6902475035673698776
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 28767431222515425}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 300436780955622557}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7898321068203475750
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 28767431222515425}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 435493f9c76f0ac4e8ed50a6c67d33c6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ScrapLook
+  head: {fileID: 413800519202305540}
+  left: {fileID: 8278975679176351302}
+  right: {fileID: 7578766584098378093}
+  wire: {fileID: 2100000, guid: 779475aac9f7a984ba61c516547f7514, type: 2}
+  eye: {fileID: 2100000, guid: 2544f841b981fc54a9f0b7c6b728a21a, type: 2}
+  ownView: 0
+  tin: {fileID: 2100000, guid: 6d6b9aa40e0052a41895331b794dd3e8, type: 2}
+  trim: {fileID: 2100000, guid: 96c231f397faf5e4495c0d19a92c61df, type: 2}
 --- !u!1 &1234921373400491276
 GameObject:
   m_ObjectHideFlags: 0
@@ -244,6 +296,7 @@ Transform:
   - {fileID: 2280672527885509251}
   - {fileID: 6807204245296127588}
   - {fileID: 4262899273040152653}
+  - {fileID: 6902475035673698776}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &7657860714261249042
@@ -298,6 +351,7 @@ MonoBehaviour:
   - {fileID: 9034146803236523571}
   - {fileID: 1868757071151338515}
   - {fileID: 4250667288955290919}
+  - {fileID: 7898321068203475750}
   catchDistance: 0.95
   handReach: 0.45
   safeTime: 3

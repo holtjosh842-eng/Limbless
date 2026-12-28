@@ -15,6 +15,8 @@ public abstract class Monster : MonoBehaviour
     public virtual bool Unseen => false;
     /// <summary>How much further away survivors notice it. 1 is normal.</summary>
     public virtual float Loudness => 1f;
+    /// <summary>False for helpers, whose touch does something else.</summary>
+    public virtual bool Catches => true;
     /// <summary>Extra metres it can catch from right now.</summary>
     public virtual float ExtraReach => 0f;
 

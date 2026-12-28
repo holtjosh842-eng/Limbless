@@ -14,6 +14,14 @@ public class Runner : MonoBehaviour
 
     Vector3 heading = Vector3.forward;
     float think, step, falling = -1f, tired, tripping, floored;
+    bool out_;
+    readonly Walker walker = new Walker();
+
+    /// <summary>In a hunt: where it wants to go when nothing is chasing it.</summary>
+    [System.NonSerialized] public Vector3? goal;
+    public float jogSpeed = 2.4f;
+    /// <summary>Where it holds a core.</summary>
+    public Vector3 CarryPoint => handR ? (handL.position + handR.position) * 0.5f + transform.forward * 0.15f : transform.position + Vector3.up;
 
     /// <summary>Lying on the floor after a slam.</summary>
     public bool Down => floored > 0f;
@@ -28,6 +36,39 @@ public class Runner : MonoBehaviour
     public void Knock(float seconds)
     {
         if (falling < 0f) floored = seconds;
+    }
+
+    /// <summary>Leaves the map until it is told to come back.</summary>
+    public void SitOut()
+    {
+        out_ = true;
+        goal = null;
+        transform.position = new Vector3(0, -40, 0);
+    }
+
+    public void PutAt(Vector3 place)
+    {
+        out_ = false;
+        falling = -1f;
+        floored = tripping = tired = think = 0f;
+        goal = null;
+        transform.SetPositionAndRotation(place, Quaternion.LookRotation(Vector3.ProjectOnPlane(place, Vector3.up) + Vector3.forward * 0.001f));
+        heading = transform.forward;
+    }
+
+    /// <summary>Back to strolling about, if it was out.</summary>
+    public void ComeBack()
+    {
+        goal = null;
+        if (out_ || falling >= 0f) PutSomewhere();
+    }
+
+    public void FallAway()
+    {
+        falling = 0f;
+        floored = 0f;
+        goal = null;
+        if (voice) voice.PlayOneShot(whistle);
     }
 
     void Start()
@@ -58,13 +99,13 @@ public class Runner : MonoBehaviour
     void Update()
     {
         float dt = Time.deltaTime;
+        if (out_) return;
         if (falling >= 0f) { Fall(dt); return; }
 
-        Vector3 away = transform.position - picker.body.head.position;
-        float height = Mathf.Abs(away.y + 0.8f);
+        bool threat = Hunt.Threat(picker, out Vector3 danger, out float loud);
+        Vector3 away = transform.position - danger;
         away.y = 0f;
-        Monster monster = picker.Current;
-        bool scared = monster && !monster.Unseen && away.magnitude < scareDistance * monster.Loudness;
+        bool scared = threat && away.magnitude < scareDistance * loud;
 
         tripping -= dt;
         floored -= dt;
@@ -78,8 +119,21 @@ public class Runner : MonoBehaviour
             heading = Choose(scared ? away.normalized : Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * heading, scared);
         }
 
-        float speed = Down ? 0f : scared ? tripping > 0f ? runSpeed * 0.35f : runSpeed : strollSpeed;
-        if (!Physics.SphereCast(transform.position + Vector3.up * 0.7f, 0.3f, heading, out _, speed * dt + 0.15f, 1, QueryTriggerInteraction.Ignore))
+        bool going = false;
+        if (!scared && goal.HasValue)
+        {
+            Vector3 way = walker.Direction(transform.position, goal.Value);
+            going = way != Vector3.zero;
+            if (going) heading = Vector3.Slerp(heading, way, 1f - Mathf.Exp(-dt * 8f)).normalized;
+        }
+        float speed = Down || (goal.HasValue && !going && !scared) ? 0f : scared ? tripping > 0f ? runSpeed * 0.35f : runSpeed : going ? jogSpeed : strollSpeed;
+        if (Walker.HasGround)
+        {
+            Vector3 at = transform.position;
+            if (speed > 0f && !Walker.Step(ref at, heading * (speed * dt)) && !going) think = 0f;
+            transform.position = at;
+        }
+        else if (!Physics.SphereCast(transform.position + Vector3.up * 0.7f, 0.3f, heading, out _, speed * dt + 0.15f, 1, QueryTriggerInteraction.Ignore))
             transform.position += heading * (speed * dt);
         else think = 0f;
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(heading) * Quaternion.Euler(Down ? 85f : tripping > 0f ? 40f : 0f, 0f, 0f), dt * 10f);
@@ -95,7 +149,11 @@ public class Runner : MonoBehaviour
         Quaternion hang = Quaternion.Euler(scared ? -70f : 65f, 0f, 0f);
         handL.localRotation = handR.localRotation = hang;
 
-        if (monster && ((away.magnitude < catchDistance + monster.ExtraReach && height < 1.2f) || Touched(picker.body.left) || Touched(picker.body.right))) Catch();
+        Monster monster = picker.Current;
+        if (!monster || (Hunt.On && !Hunt.Here.Playing)) return;
+        Vector3 gap = transform.position - picker.body.head.position;
+        bool near = new Vector2(gap.x, gap.z).magnitude < catchDistance + monster.ExtraReach && Mathf.Abs(gap.y + 0.8f) < 1.2f;
+        if (near || Touched(picker.body.left) || Touched(picker.body.right)) Catch(monster);
     }
 
     bool Touched(ArmLocomotion.Hand hand)
@@ -119,12 +177,12 @@ public class Runner : MonoBehaviour
         return best;
     }
 
-    void Catch()
+    void Catch(Monster by)
     {
-        falling = 0f;
-        floored = 0f;
+        if (!by.Catches) { if (Hunt.On) Hunt.Here.Tag(Hunt.Here.NumberOf(this)); return; }
+        if (Hunt.On && !Hunt.Here.Caught(Hunt.Here.NumberOf(this))) return;
         picker.Caught();
-        voice.PlayOneShot(whistle);
+        FallAway();
     }
 
     void Fall(float dt)
@@ -133,14 +191,18 @@ public class Runner : MonoBehaviour
         transform.position += Vector3.down * (dt * 5f * Mathf.Min(1f, falling * 3f));
         transform.Rotate(0, 720f * dt, 0);
         if (falling < 2.5f) return;
+        if (Hunt.On) SitOut(); else PutSomewhere();
+    }
+
+    void PutSomewhere()
+    {
         for (int i = 0; i < 30; i++)
         {
             var spot = new Vector3(Random.Range(-roomHalf, roomHalf), 0f, Random.Range(-roomHalf, roomHalf));
             if (!Place.Inside(spot)) continue;
             if (Physics.CheckSphere(spot + Vector3.up * 0.8f, 0.6f, 1, QueryTriggerInteraction.Ignore)) continue;
             if (i < 25 && (spot - picker.body.head.position).magnitude < 9f) continue;
-            transform.position = spot;
-            falling = -1f;
+            PutAt(spot);
             return;
         }
     }

@@ -1,0 +1,43 @@
+using UnityEngine;
+using UnityEngine.XR;
+
+/// <summary>The big button that starts and ends a hunt. Like the online board, you push a hand through it. Its front faces its own -z.</summary>
+[DefaultExecutionOrder(109)]
+public class HuntButton : MonoBehaviour
+{
+    public Hunt hunt;
+    public ArmLocomotion body;
+    public Transform plate;
+    public Vector2 half = new Vector2(0.45f, 0.2f);
+    public TextMesh label, screen;
+    public Material normal, pressed;
+
+    float left, right, wait;
+    string shown = "";
+
+    void Update()
+    {
+        wait -= Time.deltaTime;
+        plate.GetComponent<Renderer>().sharedMaterial = wait > 0.6f ? pressed : normal;
+        Touch(body.left, ref left, XRNode.LeftHand);
+        Touch(body.right, ref right, XRNode.RightHand);
+
+        bool boss = !NetMatch.IsGuest;
+        string text = !Hunt.On ? hunt.Missing != "" ? hunt.Missing : "one monster\nthe rest carry power cores\nto the lift and escape" : boss ? "hunt is on\npush to stop it" : "hunt is on";
+        if (text == shown) return;
+        screen.text = shown = text;
+        label.text = Hunt.On ? "END HUNT" : "START HUNT";
+    }
+
+    void Touch(ArmLocomotion.Hand hand, ref float before, XRNode node)
+    {
+        Vector3 at = transform.InverseTransformPoint(hand.position);
+        bool through = before < 0f && at.z >= 0f && at.z < 0.4f;
+        before = at.z;
+        Vector3 centre = plate.localPosition;
+        if (!through || wait > 0f || Mathf.Abs(at.x - centre.x) > half.x || Mathf.Abs(at.y - centre.y) > half.y) return;
+        wait = 1f; // long enough that one push can't start it and stop it again
+        Monster.Buzz(node, 0.7f, 0.1f);
+        hunt.Press();
+    }
+}

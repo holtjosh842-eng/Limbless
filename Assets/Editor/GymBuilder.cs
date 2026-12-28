@@ -164,9 +164,13 @@ public static class GymBuilder
         tonneLook.core = core;
         tonneLook.hat = glove;
         tonne.look = tonneLook;
+        var scrap = rig.AddComponent<Scrap>();
+        scrap.body = body;
+        scrap.arms = 1f;
+        scrap.look = ScrapBody("Scrap Body", rig.transform, body.head, body.left.visual, body.right.visual, wire, eye, true);
         var picker = rig.AddComponent<MonsterPicker>();
         picker.body = body;
-        picker.monsters = new Monster[] { lope, gutter, tonne };
+        picker.monsters = new Monster[] { lope, gutter, tonne, scrap };
 
         var twin = new GameObject("Reflection").AddComponent<MirrorTwin>();
         twin.picker = picker;
@@ -182,7 +186,8 @@ public static class GymBuilder
         {
             Look<LopeLook>("Lope Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false),
             Look<GutterLook>("Gutter Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false),
-            tonneTwin
+            tonneTwin,
+            ScrapBody("Scrap Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false)
         };
 
         var sign = new GameObject("Sign").AddComponent<TextMesh>();
@@ -212,14 +217,23 @@ public static class GymBuilder
 
     static void Dress(SurvivorLook w) => (w.dark, w.white, w.headMesh, w.bodyMesh, w.bootMesh, w.gloveLeft, w.gloveRight) = (Plain("Dark", new Color(0.13f, 0.13f, 0.16f)), Plain("White", new Color(0.93f, 0.90f, 0.82f)), WorkerShapes.Head, WorkerShapes.Body, WorkerShapes.Boot, Gloves.Get(true), Gloves.Get(false));
 
-    static Material Plain(string name, Color color)
+    public static Material Plain(string name, Color color)
     {
         Material material = Mat(name, color);
         material.SetTexture("_BaseMap", null);
+        EditorUtility.SetDirty(material);
         return material;
     }
 
-    static T Look<T>(string name, Transform parent, Transform head, Transform left, Transform right, Material wire, Material eye, bool own) where T : RodBody
+    static ScrapLook ScrapBody(string name, Transform parent, Transform head, Transform left, Transform right, Material wire, Material eye, bool own)
+    {
+        var look = Look<ScrapLook>(name, parent, head, left, right, wire, eye, own);
+        look.tin = Plain("Tin", new Color(0.62f, 0.66f, 0.62f));
+        look.trim = Plain("Trim", new Color(0.88f, 0.60f, 0.16f));
+        return look;
+    }
+
+    public static T Look<T>(string name, Transform parent, Transform head, Transform left, Transform right, Material wire, Material eye, bool own) where T : RodBody
     {
         var look = new GameObject(name).AddComponent<T>();
         look.transform.SetParent(parent, false);
@@ -233,7 +247,7 @@ public static class GymBuilder
         return look;
     }
 
-    static Transform Child(Transform parent, string name)
+    public static Transform Child(Transform parent, string name)
     {
         var child = new GameObject(name).transform;
         child.SetParent(parent, false);
@@ -288,7 +302,8 @@ public static class GymBuilder
         {
             Look<LopeLook>("Lope", person.transform, player.head, player.left, player.right, wire, eye, false),
             Look<GutterLook>("Gutter", person.transform, player.head, player.left, player.right, wire, eye, false),
-            tonne
+            tonne,
+            ScrapBody("Scrap", person.transform, player.head, player.left, player.right, wire, eye, false)
         };
         GameObject personPrefab = Prefab(person, folder + "/Net Player.prefab");
 
@@ -355,7 +370,7 @@ public static class GymBuilder
         board.keys = keys.ToArray();
     }
 
-    static GameObject Plate(Transform parent, string name, Vector3 at, Vector3 size, Material material)
+    public static GameObject Plate(Transform parent, string name, Vector3 at, Vector3 size, Material material)
     {
         var plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
         plate.name = name;
@@ -367,7 +382,7 @@ public static class GymBuilder
         return plate;
     }
 
-    static TextMesh Label(Transform parent, string text, Vector3 at, float size)
+    public static TextMesh Label(Transform parent, string text, Vector3 at, float size)
     {
         var label = new GameObject("Label " + text).AddComponent<TextMesh>();
         label.transform.SetParent(parent, false);

@@ -219,6 +219,15 @@ public class ShapeKit
         for (int i = 0; i < outline.Length; i++) { corners[i * 2] = At(i, bottom); corners[i * 2 + 1] = At(i, top); }
         GameObject body = Solid("Slab", Vector3.zero, Quaternion.identity);
         Hull(body, corners);
+        // Real triangles for the top and underside, both ways round: the walking map reads these
+        var faces = new List<int>();
+        for (int side = 0; side < 2; side++)
+            for (int i = 1; i + 1 < outline.Length; i++)
+            {
+                int a = side, b = i * 2 + side, d = i * 2 + 2 + side;
+                faces.AddRange(new[] { a, b, d, a, d, b });
+            }
+        body.GetComponent<MeshCollider>().sharedMesh.triangles = faces.ToArray();
         return body;
     }
 

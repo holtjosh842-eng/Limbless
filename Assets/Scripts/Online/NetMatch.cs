@@ -11,6 +11,9 @@ public class NetMatch : NetworkBehaviour
     /// <summary>One bit for each weak wall that is down.</summary>
     public readonly NetworkVariable<int> brokenWalls = new NetworkVariable<int>();
 
+    /// <summary>The round of Hunt being played.</summary>
+    public readonly NetworkVariable<HuntState> hunt = new NetworkVariable<HuntState>();
+
     public override void OnNetworkSpawn()
     {
         Live = this;

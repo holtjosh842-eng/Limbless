@@ -10,6 +10,8 @@ public class MonsterPicker : MonoBehaviour
     public Monster[] monsters;
     public TextMesh sign;
     [System.NonSerialized] public string note = "";
+    /// <summary>Shown instead of the usual text, during a hunt.</summary>
+    [System.NonSerialized] public string headline;
 
     public Monster Current { get; private set; }
     public int Catches { get; private set; }
@@ -28,7 +30,11 @@ public class MonsterPicker : MonoBehaviour
 
     void Update()
     {
-        if (next.WasPressedThisFrame()) Pick(System.Array.IndexOf(monsters, Current) + 1);
+        if (!next.WasPressedThisFrame()) return;
+        if (Hunt.On) { Hunt.Here.SwapMonster(); return; }
+        int index = System.Array.IndexOf(monsters, Current) + 1;
+        // Helpers can only be played in a hunt
+        Pick(index < monsters.Length && monsters[index].Catches ? index : -1);
     }
 
     /// <summary>Becomes a monster by number. Anything past the end is the player.</summary>
@@ -51,6 +57,7 @@ public class MonsterPicker : MonoBehaviour
     public void WriteSign()
     {
         if (!sign) return;
+        if (headline != null) { sign.text = headline; return; }
         sign.text = Current ? Current.Title + "   caught: " + Catches + "\n" + Current.Help : "PLAYER\npress A to become a monster";
         if (note != "") sign.text += "\n" + note;
     }

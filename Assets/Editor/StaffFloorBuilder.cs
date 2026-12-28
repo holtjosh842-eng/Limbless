@@ -53,6 +53,8 @@ public static class StaffFloorBuilder
         Furniture();
         Plants();
         Lamps();
+        LiftSockets();
+        WaitingRoom();
 
         kit.Bake(new Vector3(0, Top - 0.3f, 0), Hole - 0.4f, new Color(4.4f, 4.5f, 4.0f), new Color(0.15f, 0.20f, 0.25f), new Color(0.13f, 0.12f, 0.12f));
         kit.Place("Assets/Levels/Staff Floor.asset", Surface);
@@ -60,6 +62,7 @@ public static class StaffFloorBuilder
 
         Air(room.transform);
         Scenery();
+        HuntParts();
         EditorSceneManager.SaveScene(scene, ScenePath);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         AssetDatabase.SaveAssets();
@@ -423,6 +426,155 @@ public static class StaffFloorBuilder
         Hang(new Vector3(-16.4f, 2.6f, 0), 0.25f);
         // One lamp over the board where you start
         Hang(new Vector3(3.0f, Roof, -7.4f), 3.9f);
+    }
+
+    // ---- Hunt ----
+
+    static Vector3 SocketAt(int i, float y) => Quaternion.Euler(0, i * 120f, 0) * new Vector3(0, y, 4.36f);
+
+    // Three low stands round the lift. Low, because players are close to the floor.
+    static void LiftSockets()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            GameObject stand = kit.Spin("metal", SocketAt(i, 0), Quaternion.identity, new[] { new Vector2(0.34f, 0), new Vector2(0.34f, 0.08f), new Vector2(0.2f, 0.14f), new Vector2(0.17f, 0.26f), new Vector2(0.25f, 0.34f), new Vector2(0.01f, 0.3f) }, 10, k => k < 2 ? mustard : steel);
+            ShapeKit.Feel(stand, MoveSurface.Sound.Metal);
+        }
+    }
+
+    // Under the floor: where the monster waits for the round, and where caught people wait to come back.
+    static void WaitingRoom()
+    {
+        const float half = 4f, low = -6.5f, high = -2.5f;
+        void Side(string group, Vector3 at, Vector3 size, Color c) => ShapeKit.Feel(kit.Box(group, at, Quaternion.identity, size, c, true, 0.02f), MoveSurface.Sound.Stone);
+        Side("tile", new Vector3(0, low - 0.25f, 0), new Vector3(half * 2 + 1, 0.5f, half * 2 + 1), tileDark);
+        Side("wall", new Vector3(0, high + 0.25f, 0), new Vector3(half * 2 + 1, 0.5f, half * 2 + 1), roof);
+        foreach (float s in new[] { -1f, 1f })
+        {
+            Side("wall", new Vector3(s * (half + 0.25f), (low + high) * 0.5f, 0), new Vector3(0.5f, high - low, half * 2 + 1), teal);
+            Side("wall", new Vector3(0, (low + high) * 0.5f, s * (half + 0.25f)), new Vector3(half * 2 + 1, high - low, 0.5f), teal);
+        }
+        kit.Box("glow", new Vector3(0, high - 0.08f, 0), Quaternion.identity, new Vector3(1.4f, 0.1f, 1.4f), ShapeKit.Glow(coral), false, 0.02f);
+        kit.lamps.Add(new ShapeKit.Lamp { at = new Vector3(0, high - 0.5f, 0), colour = new Color(2.6f, 1.3f, 0.9f), reach = 3.5f });
+    }
+
+    static Material Lit(string name, Color colour, Color glow)
+    {
+        Material m = GymBuilder.Plain(name, colour);
+        m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeDirectEmission;
+        m.EnableKeyword("_EMISSION");
+        m.SetColor("_EmissionColor", glow);
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    static Transform Bit(Transform parent, PrimitiveType type, Vector3 at, Quaternion turn, Vector3 size, Material material)
+    {
+        var bit = GameObject.CreatePrimitive(type);
+        Object.DestroyImmediate(bit.GetComponent<Collider>());
+        bit.transform.SetParent(parent, false);
+        bit.transform.SetLocalPositionAndRotation(at, turn);
+        bit.transform.localScale = size;
+        bit.GetComponent<Renderer>().sharedMaterial = material;
+        return bit.transform;
+    }
+
+    static void HuntParts()
+    {
+        var picker = Object.FindAnyObjectByType<MonsterPicker>();
+        ArmLocomotion body = picker.body;
+        Material charge = Lit("Charge", new Color(0.35f, 0.95f, 0.85f), new Color(0.3f, 1.3f, 1.1f)), dead = GymBuilder.Plain("Lamp Off", new Color(0.25f, 0.12f, 0.10f)),
+            mark = Lit("Mark", new Color(1f, 0.35f, 0.2f), new Color(1.6f, 0.4f, 0.15f)), frame = GymBuilder.Plain("Core Frame", new Color(0.90f, 0.62f, 0.18f));
+
+        var hunt = new GameObject("Hunt").AddComponent<Hunt>();
+        hunt.picker = picker;
+        hunt.online = Object.FindAnyObjectByType<Online>();
+        hunt.markMaterial = mark;
+        hunt.lampOff = dead;
+        hunt.lampOn = charge;
+        hunt.den = new Vector3(0, -5.6f, 0);
+        hunt.ground = WalkingMap();
+        hunt.cores = new Transform[3];
+        hunt.sockets = new Transform[3];
+        hunt.lamps = new Renderer[3];
+        for (int i = 0; i < 3; i++)
+        {
+            Transform core = GymBuilder.Child(hunt.transform, "Core " + (i + 1));
+            Bit(core, PrimitiveType.Sphere, Vector3.zero, Quaternion.identity, Vector3.one * 0.19f, charge);
+            foreach (float y in new[] { -0.09f, 0.09f }) Bit(core, PrimitiveType.Cylinder, new Vector3(0, y, 0), Quaternion.identity, new Vector3(0.17f, 0.018f, 0.17f), frame);
+            for (int k = 0; k < 3; k++) Bit(core, PrimitiveType.Cube, Quaternion.Euler(0, k * 120, 0) * new Vector3(0, 0, 0.1f), Quaternion.Euler(0, k * 120, 0), new Vector3(0.03f, 0.2f, 0.03f), frame);
+            hunt.cores[i] = core;
+            hunt.sockets[i] = GymBuilder.Child(hunt.transform, "Socket " + (i + 1));
+            hunt.sockets[i].position = SocketAt(i, 0.45f);
+            hunt.lamps[i] = Bit(hunt.transform, PrimitiveType.Cylinder, SocketAt(i, 0.11f), Quaternion.identity, new Vector3(0.6f, 0.02f, 0.6f), dead).GetComponent<Renderer>();
+        }
+        hunt.coreSpots = new[]
+        {
+            new Vector3(-16.4f, 0.14f, 1.2f), Out(-2f, 17.6f, Deck + 0.14f), Out(1.9f, 17.6f, Deck + 0.14f), Out(-1.4f, 17.6f, 0.14f), Out(1.6f, 17.8f, 0.14f),
+            Out(6.9f, 15.5f, 0.14f), Out(8.4f, 16.6f, 0.14f), Out(11.4f, 16.4f, 0.14f), Out(13.7f, 16.6f, 0.14f), Out(5f, 14f, 0.14f)
+        };
+
+        // The computer monster
+        var bot = new GameObject("Hunt Bot").AddComponent<HuntBot>();
+        bot.hunt = hunt;
+        bot.head = GymBuilder.Child(bot.transform, "Head");
+        bot.left = GymBuilder.Child(bot.transform, "Left");
+        bot.right = GymBuilder.Child(bot.transform, "Right");
+        bot.look = GymBuilder.Look<LopeLook>("Lope", bot.transform, bot.head, bot.left, bot.right, picker.monsters[0].look.wire, picker.monsters[0].look.eye, false);
+        hunt.bot = bot;
+
+        // Wrist display and messages
+        Material back = GymBuilder.Plain("Board", new Color(0.12f, 0.13f, 0.16f));
+        var hud = hunt.gameObject.AddComponent<HuntHud>();
+        hud.body = body;
+        hud.picker = picker;
+        Transform wrist = GymBuilder.Child(body.left.visual, "Wrist Display");
+        wrist.SetLocalPositionAndRotation(new Vector3(0, 0.075f, -0.05f), Quaternion.Euler(75, 0, 0));
+        GymBuilder.Plate(wrist, "Plate", Vector3.zero, new Vector3(0.15f, 0.085f, 0.012f), back);
+        hud.wristPlate = wrist;
+        hud.wrist = GymBuilder.Label(wrist, "", new Vector3(0, 0, -0.009f), 0.0024f);
+        hud.arrow = GymBuilder.Child(wrist, "Arrow");
+        hud.arrow.localPosition = new Vector3(0, 0.085f, -0.03f);
+        Bit(hud.arrow, PrimitiveType.Cube, new Vector3(0, 0, -0.012f), Quaternion.identity, new Vector3(0.012f, 0.012f, 0.05f), charge);
+        Bit(hud.arrow, PrimitiveType.Cube, new Vector3(0, 0, 0.016f), Quaternion.Euler(0, 45, 0), new Vector3(0.028f, 0.012f, 0.028f), charge);
+        hud.banner = GymBuilder.Label(hunt.transform, "", Vector3.zero, 0.0075f);
+        hud.banner.color = new Color(1f, 0.93f, 0.75f, 1f);
+        hud.bannerPlate = GymBuilder.Plate(hud.banner.transform, "Back", new Vector3(0, 0, 0.03f), Vector3.one, back).transform;
+        hunt.hud = hud;
+
+        // The start button, across from the online board
+        Material key = GymBuilder.Plain("Key", new Color(0.30f, 0.34f, 0.42f)), lit = GymBuilder.Plain("Key Lit", new Color(0.95f, 0.80f, 0.25f));
+        var button = new GameObject("Hunt Button").AddComponent<HuntButton>();
+        button.transform.SetPositionAndRotation(new Vector3(-3.4f, 0, -6.5f), Quaternion.Euler(0, -90, 0));
+        button.hunt = hunt;
+        button.body = body;
+        button.normal = key;
+        button.pressed = lit;
+        GymBuilder.Plate(button.transform, "Back", new Vector3(0, 0.72f, 0.06f), new Vector3(1.3f, 1.4f, 0.06f), back);
+        GymBuilder.Plate(button.transform, "Edge", new Vector3(0, 0.72f, 0.1f), new Vector3(1.42f, 1.52f, 0.06f), frame);
+        button.plate = GymBuilder.Plate(button.transform, "Key", new Vector3(0, 0.45f, 0.015f), new Vector3(0.9f, 0.4f, 0.05f), key).transform;
+        button.label = GymBuilder.Label(button.transform, "START HUNT", new Vector3(0, 0.45f, -0.015f), 0.012f);
+        button.screen = GymBuilder.Label(button.transform, "", new Vector3(0, 1.05f, 0.025f), 0.009f);
+    }
+
+    // Where workers and the computer monster can walk, worked out once here and saved.
+    static UnityEngine.AI.NavMeshData WalkingMap()
+    {
+        const string path = "Assets/Levels/Staff Floor Walking.asset";
+        Physics.SyncTransforms();
+        var bounds = new Bounds(new Vector3(0, 3f, 0), new Vector3(44, 7.4f, 40));
+        var sources = new System.Collections.Generic.List<UnityEngine.AI.NavMeshBuildSource>();
+        UnityEngine.AI.NavMeshBuilder.CollectSources(bounds, 1, UnityEngine.AI.NavMeshCollectGeometry.PhysicsColliders, 0, new System.Collections.Generic.List<UnityEngine.AI.NavMeshBuildMarkup>(), sources);
+        var settings = UnityEngine.AI.NavMesh.GetSettingsByID(0);
+        settings.agentRadius = 0.35f;
+        settings.agentHeight = 1.4f;
+        settings.agentClimb = 0.3f;
+        settings.agentSlope = 40f;
+        settings.minRegionArea = 4f;
+        var map = UnityEngine.AI.NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
+        AssetDatabase.DeleteAsset(path);
+        AssetDatabase.CreateAsset(map, path);
+        return map;
     }
 
     // ---- Materials, air and people ----
