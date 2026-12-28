@@ -11,8 +11,16 @@ public class HuntBot : MonoBehaviour
     public Hunt hunt;
     public Transform head, left, right;
     public RodBody look;
-    public float prowlSpeed = 2.3f, chaseSpeed = 4.2f, sight = 13f, hearing = 11f, catchDistance = 0.85f;
-    [Tooltip("Seconds of warning before a pounce, and the rest after one.")] public float warning = 0.7f, rest = 2.2f;
+    public float prowlSpeed = 2.3f, chaseSpeed = 4.3f, sight = 14f, hearing = 12f, catchDistance = 0.85f;
+    [Tooltip("Seconds of warning before a pounce, and the rest after one.")] public float warning = 0.65f, rest = 2f;
+    [Tooltip("Seconds it stands over someone it caught, so the others can get away.")] public float gloat = 4f;
+    [Tooltip("Extra chase speed once every core is in, and for each time in a row you got away.")] public float angrier = 0.3f, learns = 0.15f;
+    [Tooltip("How far ahead of a running survivor it aims: 0 is where they are, 1 is exactly where they will be.")] public float lead = 0.65f;
+
+    /// <summary>Times you escaped lately. It gets faster each time, and slows down again when it catches you.</summary>
+    [System.NonSerialized] public int escapes;
+    float Chase => chaseSpeed + angrier * hunt.State.Placed / Mathf.Max(1f, hunt.State.needed) + learns * escapes;
+    Vector3 preyAt, preySpeed;
 
     readonly Walker walker = new Walker();
     readonly List<int> prey = new List<int>();
@@ -45,9 +53,10 @@ public class HuntBot : MonoBehaviour
         Walker.Step(ref feet, Vector3.zero);
         goal = feet;
         target = -1;
+        preySpeed = Vector3.zero;
         warn = leap = -1f;
         tired = 1f;
-        head.position = feet + Vector3.up * 0.75f;
+        head.position = feet + Vector3.up * 1f;
         left.position = right.position = head.position;
         gameObject.SetActive(true);
         look.gameObject.SetActive(true);
@@ -75,7 +84,7 @@ public class HuntBot : MonoBehaviour
         foreach (int id in prey)
         {
             Vector3 gap = hunt.HeadOf(id) - head.position;
-            if (new Vector2(gap.x, gap.z).magnitude > catchDistance || Mathf.Abs(gap.y) > 0.9f || !Clear(hunt.HeadOf(id))) continue;
+            if (new Vector2(gap.x, gap.z).magnitude > catchDistance || Mathf.Abs(gap.y + 0.22f) > 0.9f || !Clear(hunt.HeadOf(id))) continue;
             if (hunt.Caught(id)) Got(id);
             break;
         }
@@ -84,8 +93,7 @@ public class HuntBot : MonoBehaviour
     void Got(int id)
     {
         target = -1;
-        tired = rest;
-        idle = 1.5f;
+        tired = idle = gloat;
         hunt.WorkerFell(id);
     }
 
@@ -109,9 +117,14 @@ public class HuntBot : MonoBehaviour
         }
         if (found >= 0)
         {
+            Vector3 now = hunt.HeadOf(found), step = now - preyAt;
+            preyAt = now;
+            // A new target or a teleport isn't running
+            if (found != target || step.magnitude > 1f) preySpeed = Vector3.zero;
+            else if (Time.deltaTime > 0f) preySpeed = Vector3.Lerp(preySpeed, step / Time.deltaTime, 1f - Mathf.Exp(-Time.deltaTime * 6f));
             if (target < 0) { voice.pitch = 1f; voice.PlayOneShot(breath); }
             target = found;
-            forget = 2.5f;
+            forget = 3.5f;
             goal = hunt.HeadOf(found);
         }
         else if (target >= 0)
@@ -148,7 +161,7 @@ public class HuntBot : MonoBehaviour
             if (target < 0) goal = hunt.Prowl();
             return;
         }
-        float speed = target >= 0 ? chaseSpeed : prowlSpeed;
+        float speed = target >= 0 ? Chase : prowlSpeed;
         facing = Vector3.Slerp(facing, way, 1f - Mathf.Exp(-dt * 7f)).normalized;
         Walker.Step(ref feet, way * (speed * dt));
         stride += dt * speed * 0.55f;
@@ -168,8 +181,8 @@ public class HuntBot : MonoBehaviour
         warn = -1f;
         leap = 0f;
         leapFrom = feet;
-        // Aimed where you were, not where you are going: dodge sideways
-        leapTo = goal - Vector3.up * 0.6f;
+        // Aimed ahead of a runner, but set the moment it jumps: change direction to dodge
+        leapTo = goal - Vector3.up * 0.6f + Vector3.ClampMagnitude(Vector3.ProjectOnPlane(preySpeed, Vector3.up) * (0.55f * lead), 2.5f);
         voice.PlayOneShot(whoosh);
     }
 
@@ -185,14 +198,15 @@ public class HuntBot : MonoBehaviour
         if (Physics.Raycast(feet + Vector3.up * 0.4f, Vector3.down, out RaycastHit floor, 20f, 1, QueryTriggerInteraction.Ignore)) feet = floor.point;
         Walker.Step(ref feet, Vector3.zero);
         leap = -1f;
-        tired = rest + 1f;
+        tired = rest + 0.8f;
         idle = rest * 0.5f;
     }
 
     void Animate(float dt)
     {
-        float crouch = warn >= 0f ? 0.25f : 0f, bob = Mathf.Sin(stride * Mathf.PI * 2f) * 0.04f;
-        head.position = Vector3.Lerp(head.position, feet + Vector3.up * (0.78f - crouch + bob), 1f - Mathf.Exp(-dt * 25f));
+        look.power = Mathf.MoveTowards(look.power, warn >= 0f || leap >= 0f ? 1f : target >= 0 ? 0.35f : 0f, dt * 5f); // the jaw drops
+        float crouch = warn >= 0f ? 0.4f : 0f, bob = Mathf.Sin(stride * Mathf.PI * 2f) * 0.04f;
+        head.position = Vector3.Lerp(head.position, feet + Vector3.up * (1f - crouch + bob), 1f - Mathf.Exp(-dt * 25f));
         Vector3 at = target >= 0 ? goal - head.position : facing;
         Quaternion turn = Quaternion.LookRotation(Vector3.Slerp(facing, at.sqrMagnitude < 0.01f ? facing : at.normalized, 0.4f), Vector3.up);
         head.rotation = Quaternion.Slerp(head.rotation, turn, 1f - Mathf.Exp(-dt * 9f));
@@ -207,7 +221,7 @@ public class HuntBot : MonoBehaviour
     void Hand(Transform hand, float shift, float side, float dt)
     {
         float t = (stride + shift) % 1f * Mathf.PI * 2f;
-        Vector3 want = feet + facing * (0.35f + Mathf.Cos(t) * 0.4f) + Vector3.Cross(Vector3.up, facing) * (0.24f * side) + Vector3.up * (0.05f + Mathf.Max(0f, -Mathf.Sin(t)) * 0.22f);
+        Vector3 want = feet + facing * (0.5f + Mathf.Cos(t) * 0.45f) + Vector3.Cross(Vector3.up, facing) * (0.34f * side) + Vector3.up * (0.05f + Mathf.Max(0f, -Mathf.Sin(t)) * 0.22f);
         if (leap >= 0f) want = head.position + facing * 0.7f + Vector3.Cross(Vector3.up, facing) * (0.2f * side) - Vector3.up * 0.1f;
         hand.position = Vector3.Lerp(hand.position, want, 1f - Mathf.Exp(-dt * 22f));
         hand.rotation = Quaternion.LookRotation(facing);

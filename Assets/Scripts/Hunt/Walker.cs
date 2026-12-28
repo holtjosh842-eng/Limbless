@@ -6,6 +6,7 @@ public class Walker
 {
     NavMeshPath path; // Unity only allows making this once the game is running
     float next;
+    int turn;
     Vector3 wanted;
 
     static bool? known;
@@ -22,13 +23,15 @@ public class Walker
             wanted = to;
             path ??= new NavMeshPath();
             path.ClearCorners();
+            turn = 1; // the first corner is where it stood when it asked, so never walk to that one
             if (NavMesh.SamplePosition(from, out NavMeshHit a, 2f, NavMesh.AllAreas) && NavMesh.SamplePosition(to, out NavMeshHit b, 2.5f, NavMesh.AllAreas))
                 NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path);
         }
         if (path == null) return Vector3.zero;
-        foreach (Vector3 corner in path.corners)
+        Vector3[] corners = path.corners;
+        for (; turn < corners.Length; turn++)
         {
-            Vector3 way = corner - from;
+            Vector3 way = corners[turn] - from;
             way.y = 0f;
             if (way.magnitude > 0.25f) return way.normalized;
         }

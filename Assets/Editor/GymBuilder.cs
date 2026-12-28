@@ -145,7 +145,7 @@ public static class GymBuilder
         var lope = rig.AddComponent<Lope>();
         lope.body = body;
         lope.arms = 1.35f;
-        lope.look = Look<LopeLook>("Lope Body", rig.transform, body.head, body.left.visual, body.right.visual, wire, eye, true);
+        lope.look = LopeBody("Lope Body", rig.transform, body.head, body.left.visual, body.right.visual, true);
         var gutter = rig.AddComponent<Gutter>();
         gutter.body = body;
         gutter.arms = 1.5f;
@@ -188,7 +188,7 @@ public static class GymBuilder
         tonneTwin.hat = glove;
         twin.looks = new RodBody[]
         {
-            Look<LopeLook>("Lope Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false),
+            LopeBody("Lope Reflection", twin.transform, twin.head, twin.left, twin.right, false),
             Look<GutterLook>("Gutter Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false),
             tonneTwin,
             ScrapBody("Scrap Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false)
@@ -224,16 +224,63 @@ public static class GymBuilder
         }
     }
 
-    static Material Fur => Plain("Fur", new Color(0.33f, 0.25f, 0.21f));
-    static Material Hide => Plain("Hide", new Color(0.58f, 0.47f, 0.43f));
+    /// <summary>What every character is made of. The colours are in the meshes.</summary>
+    static Material Fur
+    {
+        get
+        {
+            const string at = MaterialFolder + "/Fur.mat", strokes = MaterialFolder + "/Fur Strokes.asset";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(at);
+            var shader = Shader.Find("VR Game/Fur");
+            if (!material) AssetDatabase.CreateAsset(material = new Material(shader), at);
+            material.shader = shader;
+            material.SetColor("_BaseColor", new Color(0.16f, 0.42f, 0.72f)); // workers are blue
+            material.SetTexture("_Strokes", AssetDatabase.LoadAssetAtPath<Texture2D>(strokes) ?? Strokes(strokes));
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+    }
 
-    /// <summary>A gorilla that follows a head and two hands.</summary>
+    // Thousands of short hairs, wrapped so the picture repeats
+    static Texture2D Strokes(string path)
+    {
+        const int n = 128;
+        var random = new System.Random(3);
+        var value = new float[n * n];
+        for (int i = 0; i < value.Length; i++) value[i] = 0.5f;
+        for (int hair = 0; hair < 2600; hair++)
+        {
+            float x = random.Next(n), y = random.Next(n), lean = ((float)random.NextDouble() - 0.5f) * 0.7f, shade = (float)random.NextDouble();
+            int length = random.Next(8, 20);
+            for (int k = 0; k < length; k++)
+            {
+                int at = (int)(y + k) % n * n + ((int)(x + k * lean) % n + n) % n;
+                value[at] = Mathf.Lerp(value[at], 0.22f + shade * 0.56f, 0.55f);
+            }
+        }
+        var picture = new Texture2D(n, n, TextureFormat.R8, true, true) { name = "Fur Strokes", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
+        picture.SetPixels(System.Array.ConvertAll(value, v => new Color(v, v, v, 1f)));
+        picture.Apply(true);
+        AssetDatabase.CreateAsset(picture, path);
+        return picture;
+    }
+
+    /// <summary>Lope's body, following a head and two hands.</summary>
+    public static LopeLook LopeBody(string name, Transform parent, Transform head, Transform left, Transform right, bool own)
+    {
+        var look = Look<LopeLook>(name, parent, head, left, right, Fur, Fur, own);
+        look.skin = Fur;
+        (look.headMesh, look.jawMesh, look.bodyMesh, look.upperMesh, look.lowerMesh) = (GorillaShapes.LopeHead, GorillaShapes.LopeJaw, GorillaShapes.LopeBody, GorillaShapes.LopeLimb(false), GorillaShapes.LopeLimb(true));
+        (look.handLeft, look.handRight) = (GorillaShapes.LopeHand(true), GorillaShapes.LopeHand(false));
+        return look;
+    }
+
+    /// <summary>A monkey that follows a head and two hands.</summary>
     static SurvivorLook Gorilla(string name, Transform parent, Transform head, Transform left, Transform right, bool own)
     {
-        Material suit = Plain("Suit", new Color(0.25f, 0.42f, 0.62f));
-        var look = Look<SurvivorLook>(name, parent, head, left, right, suit, suit, own);
-        (look.suit, look.skin, look.fur, look.dark, look.white, look.trim) = (suit, Hide, Fur, Plain("Dark", new Color(0.13f, 0.13f, 0.16f)), Plain("White", new Color(0.93f, 0.90f, 0.82f)), Plain("Trim", new Color(0.88f, 0.60f, 0.16f)));
-        (look.headMesh, look.bodyMesh, look.limbMesh, look.footMesh, look.handLeft, look.handRight) = (GorillaShapes.Head, GorillaShapes.Body, GorillaShapes.Limb, GorillaShapes.Foot, GorillaShapes.Hand(true), GorillaShapes.Hand(false));
+        var look = Look<SurvivorLook>(name, parent, head, left, right, Fur, Fur, own);
+        look.fur = Fur;
+        (look.headMesh, look.bodyMesh, look.limbMesh, look.handLeft, look.handRight) = (GorillaShapes.Head, GorillaShapes.Body, GorillaShapes.Limb, GorillaShapes.Hand(true), GorillaShapes.Hand(false));
         look.gameObject.SetActive(true);
         return look;
     }
@@ -284,7 +331,7 @@ public static class GymBuilder
         ball.GetComponent<MeshFilter>().sharedMesh = GorillaShapes.Hand(x < 0f);
         ball.transform.SetParent(rig, false);
         ball.transform.position = hand.tracked.position;
-        ball.GetComponent<Renderer>().sharedMaterials = new[] { Hide, Fur };
+        ball.GetComponent<Renderer>().sharedMaterial = Fur;
         hand.visual = ball.transform;
     }
 
@@ -317,7 +364,7 @@ public static class GymBuilder
         tonne.hat = glove;
         player.looks = new RodBody[]
         {
-            Look<LopeLook>("Lope", person.transform, player.head, player.left, player.right, wire, eye, false),
+            LopeBody("Lope", person.transform, player.head, player.left, player.right, false),
             Look<GutterLook>("Gutter", person.transform, player.head, player.left, player.right, wire, eye, false),
             tonne,
             ScrapBody("Scrap", person.transform, player.head, player.left, player.right, wire, eye, false)

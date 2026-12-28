@@ -19,8 +19,7 @@ public class TonneLook : RodBody
     }
 
     readonly List<Slab> slabs = new List<Slab>();
-    readonly Transform[] forearms = new Transform[2], upperArms = new Transform[2], fists = new Transform[2], knuckles = new Transform[6], legs = new Transform[2], soles = new Transform[2];
-    readonly Vector3[] feet = new Vector3[2];
+    readonly Transform[] forearms = new Transform[2], upperArms = new Transform[2], fists = new Transform[2], knuckles = new Transform[6];
     Transform heart, lamp, brow, jaw, helmet, brim;
     Renderer heartShown;
     MaterialPropertyBlock glow;
@@ -52,6 +51,8 @@ public class TonneLook : RodBody
         Add(-0.45f, -0.14f, -0.52f, 0.18f, 0.48f, 0.50f, 0, 8, -6, 12);   // sides
         Add(0.45f, -0.16f, -0.52f, 0.18f, 0.44f, 0.48f, 0, -6, 8, 12);
         Add(0f, -0.43f, -0.46f, 0.62f, 0.20f, 0.50f, 0, 12, 0, 16);       // hips
+        Add(0.04f, -0.60f, -0.54f, 0.46f, 0.22f, 0.40f, 6, -16, 7, 9);    // no legs: rubble dragging along the floor
+        Add(-0.05f, -0.74f, -0.66f, 0.30f, 0.17f, 0.30f, -8, 30, -9, 6);
 
         heart = Ball("Core", core);
         heartShown = heart.GetComponent<Renderer>();
@@ -61,7 +62,6 @@ public class TonneLook : RodBody
         jaw = Chunk(3);
         helmet = Ball("Lost Hat", hat);
         brim = Ball("Lost Hat Brim", hat);
-        for (int i = 0; i < 2; i++) { legs[i] = Chunk(i + 1); soles[i] = Chunk(i + 3); }
     }
 
     void Add(float x, float y, float z, float w, float h, float d, float pitch, float yaw, float roll, float drag) =>
@@ -116,17 +116,6 @@ public class TonneLook : RodBody
         helmet.localScale = new Vector3(0.26f, 0.22f, 0.29f);
         brim.SetPositionAndRotation(helmet.position - tilt * Vector3.up * 0.02f, tilt);
         brim.localScale = new Vector3(0.34f, 0.035f, 0.38f);
-
-        for (int i = 0; i < 2; i++)
-        {
-            float s = i == 0 ? -1f : 1f;
-            Vector3 hip = At(0.24f * s, -0.42f, -0.46f);
-            Vector3 want = Physics.Raycast(hip, Vector3.down, out RaycastHit hit, 0.8f, 1, QueryTriggerInteraction.Ignore) ? hit.point : hip + Vector3.down * 0.33f;
-            if (!placed || (feet[i] - want).sqrMagnitude > 0.22f * 0.22f) feet[i] = want + (placed ? ahead * 0.09f : Vector3.zero);
-            Beam(legs[i], hip, feet[i] + Vector3.up * 0.05f, 0.24f, facing);
-            soles[i].SetPositionAndRotation(feet[i] + Vector3.up * 0.07f + ahead * 0.05f, facing * Quaternion.Euler(0f, 9f * s, 0f));
-            soles[i].localScale = new Vector3(0.32f, 0.15f, 0.40f);
-        }
     }
 
     // Bare rusty bars at the elbow, a broken pillar for a forearm, and a fist of rubble

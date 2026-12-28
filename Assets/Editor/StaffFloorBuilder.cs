@@ -565,7 +565,9 @@ public static class StaffFloorBuilder
         bot.head = GymBuilder.Child(bot.transform, "Head");
         bot.left = GymBuilder.Child(bot.transform, "Left");
         bot.right = GymBuilder.Child(bot.transform, "Right");
-        bot.look = GymBuilder.Look<LopeLook>("Lope", bot.transform, bot.head, bot.left, bot.right, picker.monsters[0].look.wire, picker.monsters[0].look.eye, false);
+        LopeLook lope = GymBuilder.LopeBody("Lope", bot.transform, bot.head, bot.left, bot.right, false);
+        lope.size = 1.4f; // the computer's one looms over you
+        bot.look = lope;
         hunt.bot = bot;
 
         // Wrist display and messages

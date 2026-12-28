@@ -263,6 +263,11 @@ public class Hunt : MonoBehaviour
 
     void Finish(HuntState s, HuntResult result)
     {
+        if (!Net && s.monster == Robot)
+        {
+            if (MyRole == Role.Escaped) bot.escapes = Mathf.Min(3, bot.escapes + 1);
+            else if (MyRole == Role.Scrap || MyRole == Role.Caught) bot.escapes = Mathf.Max(0, bot.escapes - 1);
+        }
         s.phase = HuntPhase.Over;
         s.result = result;
         s.ends = Now + overTime;

@@ -5,7 +5,7 @@ public class GutterLook : RodBody
 {
     Transform shell, face;
     readonly Transform[] eyes = new Transform[5];
-    readonly Vector3[] feet = new Vector3[4];
+    readonly Vector3[] tail = new Vector3[7];
 
     void Build()
     {
@@ -60,20 +60,19 @@ public class GutterLook : RodBody
         }
         Rod(middle + ahead * 0.18f, head.position - head.forward * 0.08f, 0.024f);
 
-        // Four back legs that grab the surface and skitter after it
-        for (int i = 0; i < 4; i++)
+        // No legs. A long jointed tail drags along the surface behind it
+        tail[0] = middle - ahead * 0.22f;
+        for (int i = 1; i < tail.Length; i++)
         {
-            float s = i % 2 == 0 ? -1f : 1f, back = i < 2 ? 0.02f : 0.22f;
-            Vector3 hip = middle + side * (0.24f * s) - ahead * back;
-            Vector3 want = hip + side * (0.30f * s) - ahead * (back * 1.3f);
-            want = Physics.Raycast(want + up * 0.1f, -up, out RaycastHit hit, 0.9f, 1, QueryTriggerInteraction.Ignore) ? hit.point : want - up * 0.30f;
-            if (!placed || (feet[i] - want).sqrMagnitude > 0.22f * 0.22f) feet[i] = want + ahead * (placed ? 0.12f : 0f);
-            Vector3 mid = Vector3.Lerp(hip, feet[i], 0.45f) + up * 0.05f;
-            Vector3 knee1 = Bend(hip, mid, 0.17f, up), knee2 = Bend(mid, feet[i], 0.22f, up + side * s);
-            Rod(hip, knee1, 0.015f);
-            Rod(knee1, mid, 0.013f);
-            Rod(mid, knee2, 0.013f);
-            Rod(knee2, feet[i], 0.009f);
+            Vector3 along = placed ? tail[i] - tail[i - 1] : -ahead;
+            along -= up * (Vector3.Dot(along, up) * 0.5f + 0.02f); // settles onto whatever it is holding
+            if (along.sqrMagnitude < 1e-6f) along = -ahead;
+            tail[i] = tail[i - 1] + along.normalized * 0.13f;
+            float thick = 0.034f - i * 0.004f;
+            Rod(tail[i - 1], tail[i], thick);
+            Vector3 across = Vector3.Cross(up, along).normalized * (0.15f - i * 0.018f);
+            Rod(tail[i], tail[i] + across - along.normalized * 0.03f, 0.007f);
+            Rod(tail[i], tail[i] - across - along.normalized * 0.03f, 0.007f);
         }
     }
 }

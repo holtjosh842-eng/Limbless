@@ -480,19 +480,13 @@ MonoBehaviour:
   head: {fileID: 413800519202305540}
   left: {fileID: 8278975679176351302}
   right: {fileID: 7578766584098378093}
-  wire: {fileID: 2100000, guid: 519aa4be94d2a9a4d8f5d8538704b74e, type: 2}
-  eye: {fileID: 2100000, guid: 519aa4be94d2a9a4d8f5d8538704b74e, type: 2}
+  wire: {fileID: 2100000, guid: aab3f657ccc32eb4e9a4d90d4eebb849, type: 2}
+  eye: {fileID: 2100000, guid: aab3f657ccc32eb4e9a4d90d4eebb849, type: 2}
   ownView: 0
-  suit: {fileID: 2100000, guid: 519aa4be94d2a9a4d8f5d8538704b74e, type: 2}
-  skin: {fileID: 2100000, guid: 511faccf5b359884f8a49134b34745b7, type: 2}
   fur: {fileID: 2100000, guid: aab3f657ccc32eb4e9a4d90d4eebb849, type: 2}
-  dark: {fileID: 2100000, guid: 523d43cbb68538445964bdfdd436f043, type: 2}
-  white: {fileID: 2100000, guid: bf6023c56993fdc4db27e576409e1578, type: 2}
-  trim: {fileID: 2100000, guid: 96c231f397faf5e4495c0d19a92c61df, type: 2}
   headMesh: {fileID: 4300000, guid: d0a8a25c26bf0bf45810931ff63bc04f, type: 2}
   bodyMesh: {fileID: 4300000, guid: 2ac14ceb8cee98549bb26ff0be7dc87c, type: 2}
   limbMesh: {fileID: 4300000, guid: b2dc92965ebc7be4eba91a8109e1e0bc, type: 2}
-  footMesh: {fileID: 4300000, guid: 6eae5439ea96db841955f30fafbf15dc, type: 2}
   handLeft: {fileID: 4300000, guid: 2ff2ed428ab92e94ba94be5c954e8c7e, type: 2}
   handRight: {fileID: 4300000, guid: 99beabfc5d1c6794bbc7b72ddb696f6a, type: 2}
   size: 1
@@ -599,6 +593,15 @@ MonoBehaviour:
   head: {fileID: 413800519202305540}
   left: {fileID: 8278975679176351302}
   right: {fileID: 7578766584098378093}
-  wire: {fileID: 2100000, guid: 779475aac9f7a984ba61c516547f7514, type: 2}
-  eye: {fileID: 2100000, guid: 2544f841b981fc54a9f0b7c6b728a21a, type: 2}
+  wire: {fileID: 2100000, guid: aab3f657ccc32eb4e9a4d90d4eebb849, type: 2}
+  eye: {fileID: 2100000, guid: aab3f657ccc32eb4e9a4d90d4eebb849, type: 2}
   ownView: 0
+  skin: {fileID: 2100000, guid: aab3f657ccc32eb4e9a4d90d4eebb849, type: 2}
+  headMesh: {fileID: 4300000, guid: c1b21562e8d58fa4f92103aa15664771, type: 2}
+  jawMesh: {fileID: 4300000, guid: 15f55cda2702f9344a2cc09cb0dbdc23, type: 2}
+  bodyMesh: {fileID: 4300000, guid: c00848fe889b87d459da8f85cdb42574, type: 2}
+  upperMesh: {fileID: 4300000, guid: b9ca12c0865032c4b8bb3f9cd50fc2f9, type: 2}
+  lowerMesh: {fileID: 4300000, guid: dbdc2fc946abb3547aee23245da477b7, type: 2}
+  handLeft: {fileID: 4300000, guid: 94747d1aa372b6042933da6f33e09fd9, type: 2}
+  handRight: {fileID: 4300000, guid: d7e4982a72a631c428e1ebb8d3e48b50, type: 2}
+  size: 1

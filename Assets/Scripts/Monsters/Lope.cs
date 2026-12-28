@@ -64,6 +64,7 @@ public class Lope : Monster
         Cooling = Mathf.Max(0f, Cooling - dt);
         Gallop(dt);
         WatchForPounce(dt);
+        if (look) look.power = Mathf.MoveTowards(look.power, Charged ? 1f : 0f, dt * 5f); // others see the jaw drop
         // Ease into the new speed, so a beat feels like a shove and not a jerk.
         float want = Mathf.Lerp(1f, topStride, Beats / (float)maxBeats);
         body.stride = Mathf.MoveTowards(body.stride, want, dt * 1.5f);
