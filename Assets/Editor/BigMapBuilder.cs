@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Builds the big map: six places joined in a loop. The Pit (with the lift) is in the middle, the Cold Store is east, the
+/// Builds the big map: thirteen places in two loops. This file has the inner six and the building blocks; BigMapOuter.cs has the rest. The Pit (with the lift) is in the middle, the Cold Store is east, the
 /// Snow Lounge north-east, the Chair Room north, the Long Hall west and the Yellow Rooms south.
 /// Every place is its own set of meshes, so the headset can skip the ones you can't see.
 /// Running it again rebuilds it from scratch, so change this file and never the scene.
@@ -72,6 +72,7 @@ public static partial class StaffFloorBuilder
         LongHall();
         YellowRooms();
         Tunnels();
+        Outer();
 
         var allLamps = zones.SelectMany(z => z.kit.lamps).ToList();
         int corners = 0;
@@ -80,7 +81,9 @@ public static partial class StaffFloorBuilder
         foreach (Zone z in zones)
         {
             z.kit.lamps.Clear();
-            z.kit.lamps.AddRange(allLamps);
+            var whole = z.boxes[0];
+            foreach (Bounds box in z.boxes) whole.Encapsulate(box);
+            z.kit.lamps.AddRange(allLamps.Where(l => whole.SqrDistance(l.at) < l.reach * l.reach * 16f)); // the ones that can reach it
             z.kit.Bake(new Vector3(0, Top - 0.3f, 0), z.skyRadius, day, z.up, z.down);
             z.kit.Place(BigLevel + z.name + ".asset", Surface);
             Halos(z);
@@ -97,15 +100,17 @@ public static partial class StaffFloorBuilder
         Object.FindAnyObjectByType<MirrorTwin>().mirrorZ = -12f;
         Object.FindAnyObjectByType<MirrorTwin>().showWithin = 7.5f;
         walkingPath = "Assets/Levels/Big Map Walking.asset";
-        walkingBounds = new Bounds(new Vector3(7, 3.5f, -6), new Vector3(132, 9f, 116));
+        walkingBounds = new Bounds(new Vector3(5, 3.5f, -10), new Vector3(238, 9f, 224));
         HuntParts();
         var hunt = Object.FindAnyObjectByType<Hunt>();
-        hunt.coreSpots = CoreSpots;
-        hunt.playTime = 420f; // a longer way to carry things
-        hunt.liftTime = 35f;
+        hunt.coreSpots = CoreSpots.Concat(OuterCores).ToArray();
+        hunt.playTime = 600f; // a longer way to carry things
+        hunt.liftTime = 45f;
         hunt.bot.sight = 18f;
         hunt.bot.hearing = 15f;
-        place.spots = Spots;
+        hunt.bot.travelSpeed = 4f;
+        foreach (Runner worker in Object.FindObjectsByType<Runner>()) worker.jogSpeed = 3.3f; // further to go
+        place.spots = Spots.Concat(OuterSpots).ToArray();
         Moods();
         zones[0].boxes.Add(new Bounds(new Vector3(0, 18f, 0), new Vector3(12, 19, 12))); // the shaft
         zones[0].boxes.Add(new Bounds(new Vector3(0, -4.5f, 0), new Vector3(9, 5, 9))); // the waiting room
@@ -725,7 +730,7 @@ public static partial class StaffFloorBuilder
         Begin("Snow Lounge", new Color(0.21f, 0.20f, 0.12f), new Color(0.16f, 0.15f, 0.08f), 0.7f);
         Color ground = ShapeKit.Hex("#C6B050");
         Shell(18, 44, 26, 48, 0, 9, new Skin { wall = "plaster", high = lemon, floor = "carpet", ceiling = "ceilingtile", ground = ground, ground2 = ground, roof = lemon * 1.05f, skirt = orangeWood, frame = lemon * 0.9f, step = MoveSurface.Sound.Soft },
-            new Door(3, 37, 3.4f, 0, 3), new Door(3, 37, 3.4f, Up, 7), new Door(2, 38, 3.4f, 0, 3));
+            new Door(3, 37, 3.4f, 0, 3), new Door(3, 37, 3.4f, Up, 7), new Door(2, 38, 3.4f, 0, 3), new Door(1, 36, 3.4f, 0, 3.2f));
         // The high ledge, and the snow slide off it
         Floor("carpet", 18, 24, 26, 48, Up, ground, ground, MoveSurface.Sound.Soft, 0.5f, 0f);
         kit.Quad("plaster", new Vector3(18, Up - 0.5f, 26), new Vector3(24, Up - 0.5f, 26), new Vector3(24, Up - 0.5f, 48), new Vector3(18, Up - 0.5f, 48), Vector3.down, lemon);
@@ -740,7 +745,7 @@ public static partial class StaffFloorBuilder
         foreach (float z in new[] { 32f, 40f, 47f }) Pillar(23.6f, z, 0, Up - 0.5f, 0.6f, "plaster", lemon, orangeWood);
         Ramp("snow", new Vector3(33.2f, 0, 30.1f), new Vector3(24.1f, Up, 30.1f), 3.8f, snowWhite, MoveSurface.Sound.Soft, 0.55f, false);
         SnowHeap(new Vector3(34, 0, 30.1f), 2.2f, 0.5f);
-        for (int i = 0; i < 12; i++) SnowHeap(new Vector3(i % 3 == 0 ? 25f + i : kit.Rand(40f, 43.5f), 0, i % 3 == 0 ? kit.Rand(46f, 47.8f) : kit.Rand(27f, 47f)), kit.Rand(0.8f, 2f), kit.Rand(0.3f, 0.9f));
+        for (int i = 0; i < 12; i++) SnowHeap(new Vector3(i % 3 == 0 ? 25f + i : kit.Rand(40f, 43.5f), 0, i % 3 == 0 ? kit.Rand(46f, 47.8f) : i % 3 == 1 ? kit.Rand(27f, 31.5f) : kit.Rand(41f, 47f)), kit.Rand(0.8f, 2f), kit.Rand(0.3f, 0.9f));
         for (int i = 0; i < 34; i++) Patch("snow", new Vector3(kit.Rand(25f, 43f), 0.012f + i * 0.0005f, kit.Rand(27f, 47f)), kit.Rand(0.5f, 1.7f), snowWhite, 0.03f);
         for (int i = 0; i < 8; i++) Patch("snow", new Vector3(kit.Rand(19f, 22.6f), Up + 0.012f + i * 0.0006f, kit.Rand(27f, 47f)), kit.Rand(0.5f, 1.4f), snowWhite, 0.03f);
 
@@ -787,7 +792,7 @@ public static partial class StaffFloorBuilder
     {
         Begin("Chair Room", new Color(0.17f, 0.13f, 0.06f), new Color(0.13f, 0.10f, 0.05f), 0.6f);
         Shell(-14, 14, 24, 50, 0, 11, new Skin { wall = "wallpaper2", high = ochre, floor = "carpet", ceiling = "ceilingtile", ground = ochreFloor, ground2 = ochreFloor, roof = ochre * 0.8f, skirt = ochre * 1.35f, frame = ochre * 0.8f, step = MoveSurface.Sound.Soft },
-            new Door(2, 0, 3, 0, 3), new Door(2, 0, 3.4f, Up, 7), new Door(1, 37, 3.4f, 0, 3), new Door(1, 37, 3.4f, Up, 7), new Door(3, 42, 3.4f, 0, 3.2f));
+            new Door(2, 0, 3, 0, 3), new Door(2, 0, 3.4f, Up, 7), new Door(1, 37, 3.4f, 0, 3), new Door(1, 37, 3.4f, Up, 7), new Door(3, 42, 3.4f, 0, 3.2f), new Door(0, 0, 3.4f, 0, 3.2f));
         // Balcony all the way round
         const float inX = 11f, inZ0 = 27f, inZ1 = 47f;
         foreach (var (x0, x1, z0, z1) in new[] { (-14f, 14f, 24f, inZ0), (-14f, 14f, inZ1, 50f), (-14f, -inX, inZ0, inZ1), (inX, 14f, inZ0, inZ1) })
@@ -852,7 +857,7 @@ public static partial class StaffFloorBuilder
         Begin("Long Hall", new Color(0.12f, 0.16f, 0.19f), new Color(0.09f, 0.11f, 0.13f), 0.75f);
         Color c = ShapeKit.Hex("#8A9AA6"), dark = ShapeKit.Hex("#5B6872");
         Shell(-56, -24, -11, 11, 0, 8, new Skin { high = c, ground = ShapeKit.Hex("#93A4B0"), ground2 = ShapeKit.Hex("#8C9DA9"), roof = dark, frame = dark, skirt = dark },
-            new Door(1, 0, 3.4f, 0, 3), new Door(1, 0, 3.4f, Up, 7), new Door(0, -40, 3.4f, 0, 3.4f), new Door(2, -40, 3.4f, 0, 3.4f));
+            new Door(1, 0, 3.4f, 0, 3), new Door(1, 0, 3.4f, Up, 7), new Door(0, -40, 3.4f, 0, 3.4f), new Door(2, -40, 3.4f, 0, 3.4f), new Door(3, -2, 3.4f, 0, 3.2f));
         void Block(float x, float y, float z, float w, float h, float d, Color k) => ShapeKit.Feel(kit.Box("plaster", new Vector3(x, y, z), Quaternion.identity, new Vector3(w, h, d), k, true, 0.05f), MoveSurface.Sound.Stone);
         // Ledge and ramp on the Pit's side
         Block(-25.4f, Up - 0.2f, 0, 2.8f, 0.4f, 21.9f, c);
@@ -881,7 +886,7 @@ public static partial class StaffFloorBuilder
         Begin("Yellow Rooms", new Color(0.24f, 0.22f, 0.09f), new Color(0.20f, 0.18f, 0.08f), 0.85f);
         const float roof = 3.7f;
         Shell(-24, 26, -62, -24, 0, roof, new Skin { wall = "wallpaper", high = paper, floor = "carpet", ceiling = "ceilingtile", ground = carpet, ground2 = carpet, roof = ceilingYellow, skirt = paperDark, frame = paperDark, step = MoveSurface.Sound.Soft },
-            new Door(0, 0, 3.4f, 0, 3), new Door(1, -36, 3.4f, 0, 3.4f), new Door(3, -44, 3.4f, 0, 3.4f));
+            new Door(0, 0, 3.4f, 0, 3), new Door(1, -36, 3.4f, 0, 3.4f), new Door(3, -44, 3.4f, 0, 3.4f), new Door(2, 12, 3.4f, 0, 3.2f));
         void Wall_(float x0, float z0, float x1, float z1)
         {
             var at = new Vector3((x0 + x1) / 2f, roof / 2f, (z0 + z1) / 2f);
@@ -932,15 +937,21 @@ public static partial class StaffFloorBuilder
         Skin S(Color? wall = null) => new Skin { high = wall ?? c, ground = ShapeKit.Hex("#93A4B0"), ground2 = ShapeKit.Hex("#8C9DA9"), roof = dark, frame = dark, skirt = dark };
         var up = new Color(0.10f, 0.13f, 0.16f); var down = new Color(0.08f, 0.10f, 0.12f);
 
-        Begin("Hub Ways", up, down, 0.7f);
+        Begin("Hub East", up, down, 0.7f);
         Shell(12.5f, 23.5f, -1.7f, 1.7f, 0, 3, S(), new Door(1, 0, 3.4f, 0, 3, true), new Door(3, 0, 3.4f, 0, 3, true)); Twin(18, 3, 0, true, 1.4f, 3f);
+        Begin("Hub West", up, down, 0.7f);
         Shell(-23.5f, -12.5f, -1.7f, 1.7f, 0, 3, S(), new Door(1, 0, 3.4f, 0, 3, true), new Door(3, 0, 3.4f, 0, 3, true)); Twin(-18, 3, 0, true, 1.4f, 3f);
+        Begin("Hub South", up, down, 0.7f);
         Shell(-1.7f, 1.7f, -23.5f, -12.5f, 0, 3, S(), new Door(0, 0, 3.4f, 0, 3, true), new Door(2, 0, 3.4f, 0, 3, true)); Twin(0, 3, -16, false, 1.2f, 2.8f); Panel(0, 3, -21, 1.2f, 1.2f, warm, 1.3f, 2.6f);
+        Begin("Hub North", up, down, 0.7f);
         Shell(-1.5f, 1.5f, 20.5f, 23.5f, 0, 3, S(), new Door(0, 0, 3, 0, 3, true), new Door(2, 0, 3, 0, 3, true)); Panel(0, 3, 22, 0.8f, 0.8f, warm, 1.1f, 2.2f);
         Shell(-1.7f, 1.7f, 20.5f, 23.5f, Up, 7, S(), new Door(0, 0, 3.4f, Up, 7, true), new Door(2, 0, 3.4f, Up, 7, true)); Panel(0, 7, 22, 0.8f, 0.8f, warm, 1.1f, 2.4f);
+        Begin("Hub Upper East", up, down, 0.7f);
         Shell(20.5f, 23.5f, -1.7f, 1.7f, Up, 7, S(), new Door(1, 0, 3.4f, Up, 7, true), new Door(3, 0, 3.4f, Up, 7, true));
+        Begin("Hub Upper West", up, down, 0.7f);
         Shell(-23.5f, -20.5f, -1.7f, 1.7f, Up, 7, S(), new Door(1, 0, 3.4f, Up, 7, true), new Door(3, 0, 3.4f, Up, 7, true)); Twin(-22, 7, 0, true, 1f, 2.6f);
         // A crawl space from the canteen to the Cold Store
+        Begin("Crawl Space", up, down, 0.7f);
         Skin vent = new Skin { wall = "metal", floor = "metal", ceiling = "metal", high = galv, ground = galv, ground2 = galv, roof = galv, frame = galv, skirt = galv * 0.8f, step = MoveSurface.Sound.Metal };
         Shell(12.5f, 29.75f, 15.25f, 16.75f, 0, 1.5f, vent, new Door(3, 16, 1.5f, 0, 1.5f, true), new Door(2, 29, 1.5f, 0, 1.5f));
         Shell(28.25f, 29.75f, 9.5f, 14.75f, 0, 1.5f, vent, new Door(0, 29, 1.5f, 0, 1.5f, true), new Door(2, 29, 1.5f, 0, 1.5f, true));
@@ -949,12 +960,13 @@ public static partial class StaffFloorBuilder
         Begin("North Ways", up, down, 0.7f);
         Shell(14.5f, 17.5f, 35.3f, 38.7f, 0, 3, S(ochre), new Door(1, 37, 3.4f, 0, 3, true), new Door(3, 37, 3.4f, 0, 3, true)); Panel(16, 3, 37, 0.8f, 0.8f, warm, 1.2f, 2.2f);
         Shell(14.5f, 17.5f, 35.3f, 38.7f, Up, 7, S(ochre), new Door(1, 37, 3.4f, Up, 7, true), new Door(3, 37, 3.4f, Up, 7, true)); Panel(16, 7, 37, 0.8f, 0.8f, warm, 1.2f, 2.2f);
+        Begin("Snow Way", up, down, 0.7f);
         Shell(36.3f, 39.7f, 9.5f, 25.5f, 0, 3, S(), new Door(0, 38, 3.4f, 0, 3, true), new Door(2, 38, 3.4f, 0, 3, true)); Twin(38, 3, 14, false, 1.5f, 3f); Twin(38, 3, 21, false, 1.5f, 3f);
         for (int i = 0; i < 9; i++) Patch("snow", new Vector3(kit.Rand(37f, 39f), 0.012f + i * 0.0006f, kit.Rand(13f, 25f)), kit.Rand(0.4f, 0.9f), snowWhite);
         Fairy(0.35f, new Vector3(36.4f, 2.9f, 12), new Vector3(39.6f, 2.9f, 17), new Vector3(36.4f, 2.9f, 22), new Vector3(39.6f, 2.9f, 25));
 
         Begin("West Way", up, down, 0.75f);
-        Shell(-41.7f, -38.3f, 11.5f, 43.7f, 0, 3.4f, S(), new Door(2, -40, 3.4f, 0, 3.4f, true), new Door(1, 42, 3.4f, 0, 3.2f));
+        Shell(-41.7f, -38.3f, 11.5f, 43.7f, 0, 3.4f, S(), new Door(2, -40, 3.4f, 0, 3.4f, true), new Door(1, 42, 3.4f, 0, 3.2f), new Door(3, 30, 3.4f, 0, 3.2f));
         Shell(-37.8f, -14.5f, 40.3f, 43.7f, 0, 3.2f, S(), new Door(3, 42, 3.4f, 0, 3.2f, true), new Door(1, 42, 3.4f, 0, 3.2f, true));
         foreach (float z in new[] { 16f, 24f, 32f, 40.5f }) Twin(-40, 3.4f, z, false, z == 24f ? 0f : 1.7f, 3.2f);
         foreach (float x in new[] { -32f, -25f, -18f }) Twin(x, 3.2f, 42, true, x == -25f ? 0.0f : 1.6f, 3.2f);
@@ -963,7 +975,7 @@ public static partial class StaffFloorBuilder
         Pallets(new Vector3(-39.2f, 0, 28), 6, 3); Crate(new Vector3(-28.6f, 0, 40.95f), 10, 1f);
 
         Begin("South West Way", up, down, 0.75f);
-        Shell(-41.7f, -38.3f, -45.7f, -11.5f, 0, 3.4f, S(), new Door(0, -40, 3.4f, 0, 3.4f, true), new Door(1, -44, 3.4f, 0, 3.4f));
+        Shell(-41.7f, -38.3f, -45.7f, -11.5f, 0, 3.4f, S(), new Door(0, -40, 3.4f, 0, 3.4f, true), new Door(1, -44, 3.4f, 0, 3.4f), new Door(3, -38, 3.4f, 0, 3.4f));
         Shell(-37.8f, -24.5f, -45.7f, -42.3f, 0, 3.4f, S(), new Door(3, -44, 3.4f, 0, 3.4f, true), new Door(1, -44, 3.4f, 0, 3.4f, true));
         foreach (float z in new[] { -16f, -24f, -32f, -42.5f }) Twin(-40, 3.4f, z, false, z == -32f ? 0f : 1.7f, 3.2f);
         Twin(-33, 3.4f, -44, true, 1.6f, 3.2f); Panel(-27, 3.4f, -44, 1.2f, 1.2f, warm, 1.3f, 2.8f);
@@ -971,7 +983,7 @@ public static partial class StaffFloorBuilder
         Crate(new Vector3(-41f, 0, -20), 5, 1.2f); Pallets(new Vector3(-39.2f, 0, -36.5f), 12, 4);
 
         Begin("East Way", up, down, 0.75f);
-        Shell(66.5f, 70, -37.7f, 8.2f, 0, 3.4f, S(), new Door(3, 0, 3.4f, 0, 3.2f, true), new Door(3, -36, 3.4f, 0, 3.4f), new Door(3, 6.5f, 2.6f, 0, 3f, true));
+        Shell(66.5f, 70, -37.7f, 8.2f, 0, 3.4f, S(), new Door(3, 0, 3.4f, 0, 3.2f, true), new Door(3, -36, 3.4f, 0, 3.4f), new Door(3, 6.5f, 2.6f, 0, 3f, true), new Door(1, -20, 3.4f, 0, 3.2f), new Door(1, 5.9f, 3.4f, 0, 3.2f));
         Shell(26.5f, 66, -37.7f, -34.3f, 0, 3.4f, S(), new Door(1, -36, 3.4f, 0, 3.4f, true), new Door(3, -36, 3.4f, 0, 3.4f, true));
         foreach (float z in new[] { 5f, -3f, -11f, -19f, -27f, -36f }) Twin(68.2f, 3.4f, z, false, z == -11f || z == 5f ? 0f : 1.7f, 3.2f);
         foreach (float x in new[] { 60f, 52f, 44f, 36f }) Twin(x, 3.4f, -36, true, x == 52f ? 0f : 1.7f, 3.2f);
@@ -1018,15 +1030,31 @@ public static partial class StaffFloorBuilder
         string bad = "";
         var path = new UnityEngine.AI.NavMeshPath();
         UnityEngine.AI.NavMesh.SamplePosition(new Vector3(0, 0, -7), out UnityEngine.AI.NavMeshHit start, 2f, -1);
-        foreach (Vector3 spot in Spots.Concat(CoreSpots))
+        foreach (Vector3 spot in Spots.Concat(OuterSpots).Concat(CoreSpots).Concat(OuterCores))
         {
             if (!UnityEngine.AI.NavMesh.SamplePosition(spot, out UnityEngine.AI.NavMeshHit hit, 0.7f, -1)) { bad += " no floor at " + spot; continue; }
             UnityEngine.AI.NavMesh.CalculatePath(start.position, hit.position, -1, path);
             if (path.status != UnityEngine.AI.NavMeshPathStatus.PathComplete) bad += " no way to " + spot;
         }
+        // And from anywhere to anywhere: on a big map a long search can give up halfway
+        Vector3[] all = Spots.Concat(OuterSpots).ToArray();
+        int half = 0;
+        for (int i = 0; i < 400; i++)
+        {
+            UnityEngine.AI.NavMesh.SamplePosition(all[Random.Range(0, all.Length)], out UnityEngine.AI.NavMeshHit from, 1f, -1);
+            UnityEngine.AI.NavMesh.SamplePosition(all[Random.Range(0, all.Length)], out UnityEngine.AI.NavMeshHit to, 1f, -1);
+            if (!UnityEngine.AI.NavMesh.CalculatePath(from.position, to.position, -1, path) || path.status != UnityEngine.AI.NavMeshPathStatus.PathComplete) half++;
+        }
+        if (half > 0) bad += " " + half + " of 400 journeys not found";
         map.Remove();
         if (bad != "") Debug.LogWarning("Big map:" + bad);
         return (bad == "" ? "every spot reachable" : "PROBLEMS:" + bad) + "; ";
+    }
+
+    static float Gap(Bounds a, Bounds b)
+    {
+        Vector3 d = Vector3.Max(Vector3.zero, Vector3.Max(a.min - b.max, b.min - a.max));
+        return d.magnitude;
     }
 
     // Tries lots of straight lines between every two places. If any gets through, they can see each other.
@@ -1049,8 +1077,9 @@ public static partial class StaffFloorBuilder
         for (int a = 0; a < n; a++)
             for (int b = a; b < n; b++)
             {
-                bool seen = a == b || zones[a].boxes.Any(x => zones[b].boxes.Any(y => x.Intersects(y)));
-                for (int i = 0; i < 30000 && !seen; i++)
+                bool far = !zones[a].boxes.Any(x => zones[b].boxes.Any(y => Gap(x, y) < 80f)); // lost in the fog
+                bool seen = !far && (a == b || zones[a].boxes.Any(x => zones[b].boxes.Any(y => x.Intersects(y))));
+                for (int i = 0; i < 20000 && !seen && !far; i++)
                 {
                     Vector3 from = In(zones[a].boxes[random.Next(zones[a].boxes.Count)]), to = In(zones[b].boxes[random.Next(zones[b].boxes.Count)]);
                     seen = !Physics.Linecast(from, to, 1, QueryTriggerInteraction.Ignore) && !Physics.Linecast(to, from, 1, QueryTriggerInteraction.Ignore);
@@ -1086,7 +1115,14 @@ public static partial class StaffFloorBuilder
             A("Snow Lounge", 17.8f, 44.3f, 25.8f, 48.3f, "#C9BF72", 10, 80, "#E8DFA0", 0.95f),
             A("Chair Room", -14.3f, 14.3f, 23.8f, 50.3f, "#6E5220", 10, 62, "#C9A865", 0.75f),
             A("Long Hall", -56.3f, -23.8f, -11.3f, 11.3f, "#34414B", 8, 58, "#8FA3B2", 0.75f),
-            A("Yellow Rooms", -24.3f, 26.3f, -62.3f, -23.8f, "#A08F42", 6, 48, "#D8C878", 0.8f)
+            A("Yellow Rooms", -24.3f, 26.3f, -62.3f, -23.8f, "#A08F42", 6, 48, "#D8C878", 0.8f),
+            A("The Garden", -22.3f, 22.3f, 56.2f, 100.8f, "#3C5A48", 8, 66, "#A9CDB0", 0.8f),
+            A("Night Street", 75.7f, 122.3f, -0.3f, 54.3f, "#10162E", 8, 70, "#6B7AB0", 0.6f),
+            A("The Offices", 75.7f, 118.3f, -46.3f, -5.7f, "#5F6A70", 7, 56, "#B4BFC0", 0.75f),
+            A("Car Park", -34.3f, 46.3f, -120.3f, -67.7f, "#15191E", 5, 46, "#707C88", 0.55f),
+            A("The Baths", -88.3f, -49.7f, -76.3f, -33.7f, "#5FA39C", 7, 62, "#B5DDD6", 0.85f),
+            A("Freight Hall", -112.3f, -63.7f, -26.3f, 12.3f, "#2C343B", 8, 64, "#94A2AE", 0.7f),
+            A("Boiler Works", -82.3f, -47.7f, 17.7f, 70.3f, "#3E2219", 7, 60, "#D09A7E", 0.75f)
         };
         mood.between = A("Tunnels", 0, 0, 0, 0, "#1C242B", 4, 40, "#73848F", 0.6f);
 

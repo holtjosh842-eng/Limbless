@@ -350,13 +350,6 @@ public static partial class StaffFloorBuilder
     static void Plants()
     {
         // Bouncy mushrooms
-        void Mushroom(Vector3 at, float size, float lean)
-        {
-            Quaternion q = Quaternion.Euler(lean, kit.Rand(0, 360), 0);
-            kit.Spin("leaf", at, q, new[] { new Vector2(0.34f, -0.1f), new Vector2(0.24f, 0.25f), new Vector2(0.2f, 0.62f), new Vector2(0.26f, 0.85f) }.Scaled(size), 8, k => ivory, 0.05f);
-            GameObject cap = kit.Spin("leaf", at, q, new[] { new Vector2(0.2f, 0.72f), new Vector2(0.9f, 0.62f), new Vector2(1f, 0.74f), new Vector2(0.84f, 1.0f), new Vector2(0.48f, 1.18f), new Vector2(0.02f, 1.24f) }.Scaled(size), 11, k => k == 0 ? ivory * 0.9f : kit.Rand(0, 1) < 0.1f ? ivory : kit.Vary(coral, 0.08f), 0.03f);
-            ShapeKit.Feel(cap, MoveSurface.Sound.Soft, false, 1.5f);
-        }
         Mushroom(Out(4.3f, 7.3f, 0), 0.8f, 5); Mushroom(Out(4.75f, 8.9f, 0), 1.25f, -4); Mushroom(Out(4.2f, 10.2f, 0), 0.55f, 8);
         Mushroom(Out(12.6f, 8.6f, 0), 1.1f, 6); Mushroom(Out(13.1f, 7.4f, 0), 0.6f, -7);
         Mushroom(Out(15.6f, 14f, 0), 1.0f, 4); Mushroom(Out(10.9f, 18f, 0), 1.2f, 3); Mushroom(Out(7.6f, 13.6f, 0), 0.9f, -5);
@@ -380,6 +373,14 @@ public static partial class StaffFloorBuilder
         for (int s = 0; s < Sides; s++) if (kit.Rand(0, 1) < 0.7f) Vine(Out(s + kit.Rand(-0.3f, 0.3f), Hole - 0.1f, Roof - 0.05f), kit.Rand(0.7f, 2.2f));
         for (int i = 0; i < 12; i++) Vine(Out(kit.Rand(0, 16), kit.Rand(8f, 19f), Roof - 0.02f), kit.Rand(0.5f, 1.4f));
         for (int i = -3; i <= 3; i++) if (i != 0) Vine(Out(i + kit.Rand(-0.3f, 0.3f), DeckIn - 0.1f, Deck - 0.3f), kit.Rand(0.4f, 1.1f));
+    }
+
+    static void Mushroom(Vector3 at, float size, float lean)
+    {
+        Quaternion q = Quaternion.Euler(lean, kit.Rand(0, 360), 0);
+        kit.Spin("leaf", at, q, new[] { new Vector2(0.34f, -0.1f), new Vector2(0.24f, 0.25f), new Vector2(0.2f, 0.62f), new Vector2(0.26f, 0.85f) }.Scaled(size), 8, k => ivory, 0.05f);
+        GameObject cap = kit.Spin("leaf", at, q, new[] { new Vector2(0.2f, 0.72f), new Vector2(0.9f, 0.62f), new Vector2(1f, 0.74f), new Vector2(0.84f, 1.0f), new Vector2(0.48f, 1.18f), new Vector2(0.02f, 1.24f) }.Scaled(size), 11, k => k == 0 ? ivory * 0.9f : kit.Rand(0, 1) < 0.1f ? ivory : kit.Vary(coral, 0.08f), 0.03f);
+        ShapeKit.Feel(cap, MoveSurface.Sound.Soft, false, 1.5f);
     }
 
     static void Mound(Vector3 at, float wide, float tall)

@@ -763,7 +763,7 @@ public class Hunt : MonoBehaviour
             Vector3 any = Place.Spots[Random.Range(0, Place.Spots.Count)];
             if (near.Count == 0 || Random.value < 0.4f) return any;
             Vector3 who = HeadOf(near[Random.Range(0, near.Count)]);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < Place.Spots.Count / 12; i++)
             {
                 Vector3 other = Place.Spots[Random.Range(0, Place.Spots.Count)];
                 if ((other - who).sqrMagnitude < (any - who).sqrMagnitude) any = other;

@@ -19,6 +19,7 @@ public class HuntBot : MonoBehaviour
 
     /// <summary>Times you escaped lately. It gets faster each time, and slows down again when it catches you.</summary>
     [System.NonSerialized] public int escapes;
+    [Tooltip("How fast it goes when it has a long way to walk.")] public float travelSpeed = 3.4f;
     float Chase => chaseSpeed + angrier * hunt.State.Placed / Mathf.Max(1f, hunt.State.needed) + learns * escapes;
     Vector3 preyAt, preySpeed;
 
@@ -210,7 +211,7 @@ public class HuntBot : MonoBehaviour
             if (target < 0) goal = hunt.Prowl();
             return;
         }
-        float speed = target >= 0 ? Chase : flat.magnitude > 14f ? Mathf.Max(prowlSpeed, 3.4f) : prowlSpeed; // it lopes when it has far to go
+        float speed = target >= 0 ? Chase : flat.magnitude > 14f ? Mathf.Max(prowlSpeed, travelSpeed) : prowlSpeed; // it lopes when it has far to go
         facing = Vector3.Slerp(facing, way, 1f - Mathf.Exp(-dt * 7f)).normalized;
         Walker.Step(ref feet, way * (speed * dt));
         stride += dt * speed * 0.55f;
