@@ -734,11 +734,18 @@ public class Hunt : MonoBehaviour
         foreach (int id in Ids()) if (RoleOf(id) == Role.Survivor) into.Add(id);
     }
 
-    /// <summary>A caught worker drops through the floor.</summary>
-    public void WorkerFell(int id)
+    /// <summary>The computer monster caught someone: leaves their body behind for it.</summary>
+    public Remains LeaveBody(int id)
     {
         Runner worker = Worker(id);
         if (worker) worker.FallAway();
+        else
+        {
+            ArmLocomotion me = picker.body;
+            var mine = (SurvivorLook)picker.self;
+            Remains.Drop(mine, id, new Remains.Pose { head = me.head.position, headTurn = me.head.rotation, left = me.left.visual.position, leftTurn = me.left.visual.rotation, right = me.right.visual.position, rightTurn = me.right.visual.rotation }, 1f, mine.colour);
+        }
+        return Remains.Of(id);
     }
 
     public int NumberOf(Runner worker) => FirstWorker + System.Array.IndexOf(workers, worker);

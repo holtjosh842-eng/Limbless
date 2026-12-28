@@ -25,7 +25,7 @@ Shader "VR Game/Fur"
             #pragma multi_compile_fog
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS
             TEXTURE2D(_Strokes); SAMPLER(sampler_Strokes);
-            struct Input { float4 at : POSITION; float3 normal : NORMAL; float2 kind : TEXCOORD0; half4 colour : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Input { float4 at : POSITION; float3 normal : NORMAL; float2 kind : TEXCOORD0; float4 rest : TEXCOORD1; half4 colour : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Middle { float4 at : SV_POSITION; half3 colour : COLOR; float3 world : TEXCOORD0; half3 normal : TEXCOORD1; float3 flat : TEXCOORD2; half3 side : TEXCOORD3; half3 kind : TEXCOORD4; UNITY_VERTEX_OUTPUT_STEREO };
             Middle vert(Input i)
             {
@@ -38,6 +38,8 @@ Shader "VR Game/Fur"
                 float4x4 m = GetObjectToWorldMatrix(); // so stretched arms don't get stretched fur
                 o.flat = i.at.xyz * float3(length(m._m00_m10_m20), length(m._m01_m11_m21), length(m._m02_m12_m22)) * _Size;
                 o.side = abs(i.normal);
+                // Bending arms carry where each point was when straight
+                if (i.rest.w > 0.5) { o.flat = i.rest.xyz * _Size; o.side = abs(normalize(float3(i.rest.x, 0, i.rest.z))); }
                 o.colour = i.colour.rgb * i.colour.rgb * lerp(half3(1, 1, 1), _BaseColor.rgb, i.colour.a);
                 o.kind = half3(i.kind, ComputeFogFactor(o.at.z));
                 return o;

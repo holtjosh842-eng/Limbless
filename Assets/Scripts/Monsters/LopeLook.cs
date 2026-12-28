@@ -4,11 +4,12 @@ using UnityEngine;
 public class LopeLook : RodBody
 {
     public Material skin;
-    public Mesh headMesh, jawMesh, bodyMesh, upperMesh, lowerMesh, handLeft, handRight;
+    public Mesh headMesh, jawMesh, bodyMesh, neckMesh, handLeft, handRight;
     [Tooltip("1 when a player is Lope. The computer's one is bigger.")] public float size = 1f;
 
     Transform skull, jaw, torso, handL, handR;
-    readonly Transform[] limbs = new Transform[5];
+    Transform neck;
+    readonly BentArm[] arms = new BentArm[2];
     Vector3 hips;
     float gape, twitch, tilt, nextTwitch;
 
@@ -19,11 +20,16 @@ public class LopeLook : RodBody
         torso = Part(bodyMesh);
         handL = Part(handLeft);
         handR = Part(handRight);
-        for (int i = 0; i < limbs.Length; i++) limbs[i] = Part(i % 2 == 1 ? lowerMesh : upperMesh); // the last one is the neck
+        neck = Part(neckMesh);
+        for (int i = 0; i < 2; i++)
+            arms[i] = new BentArm(transform, skin, new[] { 0.066f, 0.076f, 0.07f, 0.06f, 0.056f, 0.062f, 0.058f, 0.05f, 0.043f, 0.038f },
+                t => Color.Lerp(new Color(0.37f, 0.41f, 0.46f, 0f), new Color(0.008f, 0.007f, 0.01f, 0f), Mathf.InverseLerp(0.6f, 0.72f, t)), 0.6f);
         if (!ownView) return;
         // Playing as Lope you only see your arms
-        foreach (Transform part in new[] { skull, jaw, torso, limbs[4] }) part.gameObject.SetActive(false);
+        foreach (Transform part in new[] { skull, jaw, torso, neck }) part.gameObject.SetActive(false);
     }
+
+    void OnDestroy() { foreach (BentArm arm in arms) arm?.Free(); }
 
     Transform Part(Mesh mesh)
     {
@@ -51,10 +57,9 @@ public class LopeLook : RodBody
         {
             float s = i == 0 ? -1f : 1f;
             Transform hand = i == 0 ? left : right, claw = i == 0 ? handL : handR;
-            Vector3 shoulder = chest + side * (0.2f * s * k), wrist = hand.position - hand.forward * (0.085f * k);
-            Vector3 elbow = Bend(shoulder, wrist, Mathf.Max(0.25f * k, (wrist - shoulder).magnitude * 0.515f), side * (s * 0.8f) - ahead * 0.6f); // nearly straight
-            Limb(i * 2, shoulder, elbow, 0.066f * k);
-            Limb(i * 2 + 1, elbow, wrist, 0.06f * k);
+            Vector3 shoulder = chest + side * (0.17f * s * k), along_ = hand.forward, wrist = hand.position - along_ * (0.04f * k);
+            Vector3 elbow = Bend(shoulder, wrist, Mathf.Max(0.25f * k, (wrist - shoulder).magnitude * 0.515f), side * (s * 0.8f) - ahead * 0.5f - along_ * 0.5f); // nearly straight
+            arms[i].Pose(shoulder, (side * s + (elbow - shoulder).normalized * 1.3f).normalized, elbow, wrist, along_, k);
             claw.SetPositionAndRotation(hand.position, hand.rotation);
         }
         if (ownView) return;
@@ -74,14 +79,8 @@ public class LopeLook : RodBody
         Vector3 along = (chest - hips).normalized;
         torso.SetPositionAndRotation(hips, Quaternion.LookRotation(Vector3.ProjectOnPlane(-up, along), along));
         torso.localScale = new Vector3(k, (chest - hips).magnitude / 0.3f, k);
-        Limb(4, chest, eyes - (head.forward * 0.1f + head.up * 0.05f) * k, 0.075f * k);
-    }
-
-    void Limb(int index, Vector3 a, Vector3 b, float thick)
-    {
-        Vector3 line = b - a;
-        float length = Mathf.Max(line.magnitude, 0.001f);
-        limbs[index].SetPositionAndRotation(a, Quaternion.FromToRotation(Vector3.up, line / length));
-        limbs[index].localScale = new Vector3(thick, length, thick);
+        Vector3 nape = eyes - (head.forward * 0.1f + head.up * 0.05f) * k, line = nape - chest;
+        neck.SetPositionAndRotation(chest, Quaternion.FromToRotation(Vector3.up, line));
+        neck.localScale = new Vector3(0.075f * k, line.magnitude, 0.075f * k);
     }
 }

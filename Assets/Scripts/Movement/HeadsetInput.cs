@@ -15,8 +15,9 @@ public class HeadsetInput : MonoBehaviour
     void Awake()
     {
         Track(body.head, "<XRHMD>/centerEyePosition", "<XRHMD>/centerEyeRotation", "<XRHMD>/trackingState");
-        Track(body.left.tracked, "<XRController>{LeftHand}/devicePosition", "<XRController>{LeftHand}/deviceRotation", "<XRController>{LeftHand}/trackingState");
-        Track(body.right.tracked, "<XRController>{RightHand}/devicePosition", "<XRController>{RightHand}/deviceRotation", "<XRController>{RightHand}/trackingState");
+        // Hands sit where the controller is, but turn the way it points. Its own turn follows the handle, which bends the wrists back.
+        Track(body.left.tracked, "<XRController>{LeftHand}/devicePosition", "<XRController>{LeftHand}/pointerRotation", "<XRController>{LeftHand}/trackingState");
+        Track(body.right.tracked, "<XRController>{RightHand}/devicePosition", "<XRController>{RightHand}/pointerRotation", "<XRController>{RightHand}/trackingState");
         turn = new InputAction("Turn", InputActionType.Value, "<XRController>{RightHand}/{Primary2DAxis}");
         gripLeft = new InputAction("Grip Left", InputActionType.Button, "<XRController>{LeftHand}/{GripButton}");
         gripRight = new InputAction("Grip Right", InputActionType.Button, "<XRController>{RightHand}/{GripButton}");

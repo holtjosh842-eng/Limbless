@@ -56,6 +56,8 @@ public class HuntBot : MonoBehaviour
         preySpeed = Vector3.zero;
         warn = leap = -1f;
         tired = 1f;
+        victim = null;
+        grabLeft = grabRight = null;
         head.position = feet + Vector3.up * 1f;
         left.position = right.position = head.position;
         gameObject.SetActive(true);
@@ -77,10 +79,12 @@ public class HuntBot : MonoBehaviour
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
         tired -= dt;
         FindPrey();
-        if (leap >= 0f) Leaping(dt);
+        if (victim) TearApart(dt);
+        else if (leap >= 0f) Leaping(dt);
         else if (warn >= 0f) Warning(dt);
         else Walk(dt);
         Animate(dt);
+        if (victim) return; // busy
         foreach (int id in prey)
         {
             Vector3 gap = hunt.HeadOf(id) - head.position;
@@ -90,11 +94,56 @@ public class HuntBot : MonoBehaviour
         }
     }
 
+    Remains victim;
+    float torn;
+    Vector3? grabLeft, grabRight;
+
+    // Stands over the body, pulls both arms off, then the head
+    void TearApart(float dt)
+    {
+        float was = torn;
+        torn += dt;
+        bool At(float when) => was < when && torn >= when;
+        Vector3 chest = victim.PlaceOf(Remains.Chest), flat = Vector3.ProjectOnPlane(chest - feet, Vector3.up);
+        if (flat.sqrMagnitude > 0.01f) facing = Vector3.Slerp(facing, flat.normalized, 1f - Mathf.Exp(-dt * 8f)).normalized;
+        if (flat.magnitude > 0.75f && torn < 2f) Walker.Step(ref feet, flat.normalized * (2.5f * dt));
+        Vector3 side = Vector3.Cross(Vector3.up, facing), front = feet + facing * 0.6f;
+        float pull = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 1.7f, torn));
+        // Whichever arm is on that side
+        int nearLeft = Vector3.Dot(victim.PlaceOf(Remains.Left) - victim.PlaceOf(Remains.Right), side) < 0f ? Remains.Left : Remains.Right, nearRight = Remains.Left + Remains.Right - nearLeft;
+        if (torn < 0.9f)
+        {
+            grabLeft = victim.PlaceOf(nearLeft);
+            grabRight = victim.PlaceOf(nearRight);
+        }
+        else if (torn < 2.2f)
+        {
+            grabLeft = front + side * (-0.25f - 0.6f * pull) + Vector3.up * (0.4f + 0.5f * pull);
+            grabRight = front + side * (0.25f + 0.6f * pull) + Vector3.up * (0.4f + 0.5f * pull);
+        }
+        else if (torn < 2.7f) grabLeft = grabRight = victim.PlaceOf(Remains.Head);
+        else grabLeft = grabRight = front + Vector3.up * (0.4f + 0.9f * Mathf.InverseLerp(2.7f, 3.2f, torn));
+
+        if (At(0.9f)) { holdsLeft = nearLeft; holdsRight = nearRight; victim.Hold(holdsLeft, left); victim.Hold(holdsRight, right); voice.PlayOneShot(ready); }
+        if (At(1.55f)) victim.Rip(holdsLeft);
+        if (At(1.7f)) victim.Rip(holdsRight);
+        if (At(2.2f)) { victim.Release(holdsLeft, -side * 3f + Vector3.up * 2f); victim.Release(holdsRight, side * 3f + Vector3.up * 2f); }
+        if (At(2.7f)) victim.Hold(Remains.Head, right);
+        if (At(3.1f)) { victim.Rip(Remains.Head); voice.PlayOneShot(breath); }
+        if (torn < gloat - 0.2f) return;
+        if (victim.HeldBy(Remains.Head, right)) victim.Release(Remains.Head, facing * 4f + Vector3.up * 2.5f);
+        victim = null;
+        grabLeft = grabRight = null;
+    }
+
+    int holdsLeft, holdsRight;
+
     void Got(int id)
     {
         target = -1;
         tired = idle = gloat;
-        hunt.WorkerFell(id);
+        torn = 0f;
+        victim = hunt.LeaveBody(id);
     }
 
     bool Clear(Vector3 to) => !Physics.Linecast(head.position, to, 1, QueryTriggerInteraction.Ignore);
@@ -204,7 +253,7 @@ public class HuntBot : MonoBehaviour
 
     void Animate(float dt)
     {
-        look.power = Mathf.MoveTowards(look.power, warn >= 0f || leap >= 0f ? 1f : target >= 0 ? 0.35f : 0f, dt * 5f); // the jaw drops
+        look.power = Mathf.MoveTowards(look.power, warn >= 0f || leap >= 0f || victim ? 1f : target >= 0 ? 0.35f : 0f, dt * 5f); // the jaw drops
         float crouch = warn >= 0f ? 0.4f : 0f, bob = Mathf.Sin(stride * Mathf.PI * 2f) * 0.04f;
         head.position = Vector3.Lerp(head.position, feet + Vector3.up * (1f - crouch + bob), 1f - Mathf.Exp(-dt * 25f));
         Vector3 at = target >= 0 ? goal - head.position : facing;
@@ -222,6 +271,8 @@ public class HuntBot : MonoBehaviour
     {
         float t = (stride + shift) % 1f * Mathf.PI * 2f;
         Vector3 want = feet + facing * (0.5f + Mathf.Cos(t) * 0.45f) + Vector3.Cross(Vector3.up, facing) * (0.34f * side) + Vector3.up * (0.05f + Mathf.Max(0f, -Mathf.Sin(t)) * 0.22f);
+        Vector3? grab = side < 0f ? grabLeft : grabRight;
+        if (grab.HasValue) want = grab.Value;
         if (leap >= 0f) want = head.position + facing * 0.7f + Vector3.Cross(Vector3.up, facing) * (0.2f * side) - Vector3.up * 0.1f;
         hand.position = Vector3.Lerp(hand.position, want, 1f - Mathf.Exp(-dt * 22f));
         hand.rotation = Quaternion.LookRotation(facing);

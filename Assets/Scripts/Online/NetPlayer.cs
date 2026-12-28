@@ -41,7 +41,6 @@ public class NetPlayer : NetworkBehaviour
     MonsterPicker picker;
     Tonne tonne;
     AudioSource voice;
-    AudioClip whistle;
     bool placed;
     float nextCatch, safeUntil;
 
@@ -56,13 +55,14 @@ public class NetPlayer : NetworkBehaviour
         voice = head.gameObject.AddComponent<AudioSource>();
         voice.spatialBlend = 1f;
         voice.minDistance = 2f;
-        whistle = Synth.Make("Whistle", 0.7f, t => Mathf.Sin(2f * Mathf.PI * (1100f * t - 620f * t * t)) * 0.4f);
         if (IsServer) slot.Value = FreeSlot();
         if (!IsOwner) return;
         Mine = this;
         Monster.Heard += Send;
         tonne.Slammed += SendSlam;
         HandSounds.Tapped += SendTap;
+        Ripper.Held += SendHold;
+        Ripper.Ripped += SendRip;
         catches.OnValueChanged += CaughtSomeone;
     }
 
@@ -74,6 +74,8 @@ public class NetPlayer : NetworkBehaviour
         Monster.Heard -= Send;
         tonne.Slammed -= SendSlam;
         HandSounds.Tapped -= SendTap;
+        Ripper.Held -= SendHold;
+        Ripper.Ripped -= SendRip;
         catches.OnValueChanged -= CaughtSomeone;
     }
 
@@ -142,6 +144,9 @@ public class NetPlayer : NetworkBehaviour
 
     void SendTap(bool leftHand, int kind, float loud) => TapRpc(leftHand, (byte)kind, loud);
 
+    void SendHold(int who, int piece, bool leftHand, bool on, Vector3 speed) => HoldRpc(who, (byte)piece, leftHand, on, speed);
+    void SendRip(int who, int piece) => RipRpc(who, (byte)piece);
+
     void SendSlam(Vector3 at, Vector3 ground)
     {
         if (IsServer) ShakeLoose(ground);
@@ -190,6 +195,24 @@ public class NetPlayer : NetworkBehaviour
         voice.PlayOneShot(HandSounds.Clips[kind], 0.15f + 0.6f * Mathf.Clamp01(loud));
     }
 
+    // Someone is pulling a body about. Everyone's copy of the body follows that person's hand.
+    [Rpc(SendTo.NotMe)]
+    void HoldRpc(int who, byte piece, bool leftHand, bool on, Vector3 speed)
+    {
+        Remains body = Remains.Of(who);
+        if (!body || piece > Remains.Chest) return;
+        Transform hand = leftHand ? left : right;
+        if (on) body.Hold(piece, hand);
+        else if (body.HeldBy(piece, hand)) body.Release(piece, speed);
+    }
+
+    [Rpc(SendTo.NotMe)]
+    void RipRpc(int who, byte piece)
+    {
+        Remains body = Remains.Of(who);
+        if (body && piece < Remains.Chest) body.Rip(piece);
+    }
+
     [Rpc(SendTo.NotMe)]
     void SlamRpc(Vector3 at, Vector3 ground)
     {
@@ -216,13 +239,13 @@ public class NetPlayer : NetworkBehaviour
         if (Hunt.On && (role.Value != Role.Monster || !Hunt.Here.Caught((int)other.OwnerClientId))) return;
         other.safeUntil = Time.time + safeTime;
         catches.Value++;
-        other.CaughtRpc(other.head.position);
+        other.CaughtRpc(other.head.position, other.head.rotation, other.left.position, other.left.rotation, other.right.position, other.right.rotation);
     }
 
     [Rpc(SendTo.Everyone)]
-    void CaughtRpc(Vector3 at)
+    void CaughtRpc(Vector3 at, Quaternion turn, Vector3 leftAt, Quaternion leftTurn, Vector3 rightAt, Quaternion rightTurn)
     {
-        AudioSource.PlayClipAtPoint(whistle, at);
+        Remains.Drop(survivor, (int)OwnerClientId, new Remains.Pose { head = at, headTurn = turn, left = leftAt, leftTurn = leftTurn, right = rightAt, rightTurn = rightTurn }, survivor.size, Colour);
         if (!IsOwner) return;
         Monster.Buzz(XRNode.LeftHand, 1f, 0.4f);
         Monster.Buzz(XRNode.RightHand, 1f, 0.4f);

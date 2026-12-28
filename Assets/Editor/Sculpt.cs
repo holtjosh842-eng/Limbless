@@ -186,6 +186,7 @@ public class Sculpt
         made.SetNormals(normals);
         made.SetColors(colours.ConvertAll(c => (Color32)new Color(Mathf.Sqrt(c.r), Mathf.Sqrt(c.g), Mathf.Sqrt(c.b), c.a))); // square root: smoother darks
         made.SetUVs(0, kinds);
+        made.SetUVs(1, new Vector4[at.Count]); // only bending arms use these
         made.SetTriangles(triangles, 0);
         made.RecalculateBounds();
         if (isNew) AssetDatabase.CreateAsset(made, path);

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-/// <summary>A practice survivor. Strolls about, runs from the monster, trips when tired, and drops through the floor with a silly noise when caught.</summary>
+/// <summary>A practice survivor. Strolls about, runs from the monster, trips when tired, and leaves a limp body when caught.</summary>
 public class Runner : MonoBehaviour
 {
     public static readonly System.Collections.Generic.List<Runner> All = new System.Collections.Generic.List<Runner>();
@@ -28,8 +28,6 @@ public class Runner : MonoBehaviour
 
     /// <summary>Lying on the floor after a slam.</summary>
     public bool Down => floored > 0f;
-    AudioSource voice;
-    AudioClip whistle;
 
     void OnEnable() => All.Add(this);
     void OnDisable() => All.Remove(this);
@@ -78,15 +76,9 @@ public class Runner : MonoBehaviour
         falling = 0f;
         floored = 0f;
         goal = null;
-        if (voice) voice.PlayOneShot(whistle);
-    }
-
-    void Start()
-    {
-        voice = gameObject.AddComponent<AudioSource>();
-        voice.spatialBlend = 1f;
-        voice.minDistance = 3f;
-        whistle = Synth.Make("Whistle", 0.7f, t => Mathf.Sin(2f * Mathf.PI * (1100f * t - 620f * t * t)) * 0.4f);
+        // A limp body stays behind; the worker itself goes away
+        Remains.Drop(look, Hunt.Here ? Hunt.Here.NumberOf(this) : 0, new Remains.Pose { head = head.position, headTurn = head.rotation, left = handL.position, leftTurn = handL.rotation, right = handR.position, rightTurn = handR.rotation }, look.size, look.colour);
+        transform.position += Vector3.down * 60f;
     }
 
     void Update()
@@ -194,8 +186,6 @@ public class Runner : MonoBehaviour
     void Fall(float dt)
     {
         falling += dt;
-        transform.position += Vector3.down * (dt * 5f * Mathf.Min(1f, falling * 3f));
-        transform.Rotate(0, 720f * dt, 0);
         if (falling < 2.5f) return;
         if (Hunt.On) SitOut(); else PutSomewhere();
     }

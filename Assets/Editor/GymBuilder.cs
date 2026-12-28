@@ -171,6 +171,7 @@ public static class GymBuilder
         var picker = rig.AddComponent<MonsterPicker>();
         picker.body = body;
         picker.monsters = new Monster[] { lope, gutter, tonne, scrap };
+        rig.AddComponent<Ripper>().picker = picker;
 
         SurvivorLook self = Gorilla("Own Body", rig.transform, body.head, body.left.visual, body.right.visual, true);
         self.me = true;
@@ -270,7 +271,7 @@ public static class GymBuilder
     {
         var look = Look<LopeLook>(name, parent, head, left, right, Fur, Fur, own);
         look.skin = Fur;
-        (look.headMesh, look.jawMesh, look.bodyMesh, look.upperMesh, look.lowerMesh) = (GorillaShapes.LopeHead, GorillaShapes.LopeJaw, GorillaShapes.LopeBody, GorillaShapes.LopeLimb(false), GorillaShapes.LopeLimb(true));
+        (look.headMesh, look.jawMesh, look.bodyMesh, look.neckMesh) = (GorillaShapes.LopeHead, GorillaShapes.LopeJaw, GorillaShapes.LopeBody, GorillaShapes.LopeNeck);
         (look.handLeft, look.handRight) = (GorillaShapes.LopeHand(true), GorillaShapes.LopeHand(false));
         return look;
     }
@@ -280,7 +281,7 @@ public static class GymBuilder
     {
         var look = Look<SurvivorLook>(name, parent, head, left, right, Fur, Fur, own);
         look.fur = Fur;
-        (look.headMesh, look.bodyMesh, look.limbMesh, look.handLeft, look.handRight) = (GorillaShapes.Head, GorillaShapes.Body, GorillaShapes.Limb, GorillaShapes.Hand(true), GorillaShapes.Hand(false));
+        (look.headMesh, look.bodyMesh, look.drop, look.splash, look.stump, look.handLeft, look.handRight) = (GorillaShapes.Head, GorillaShapes.Body, GorillaShapes.Drop, GorillaShapes.Splash, GorillaShapes.Stump, GorillaShapes.Hand(true), GorillaShapes.Hand(false));
         look.gameObject.SetActive(true);
         return look;
     }

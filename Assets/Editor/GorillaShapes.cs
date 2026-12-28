@@ -7,7 +7,7 @@ using static Sculpt;
 /// <summary>Sculpts the characters: the monkey that players and workers share, and Lope. Nobody has legs.</summary>
 public static class GorillaShapes
 {
-    static readonly Color Own = Paint("#FFFFFF", 1f), Pale = Paint("#C9C2B4"), White = Paint("#F4F1E8"), Black = Paint("#0B0B0E"), Mouth = Paint("#3A1014"), Tongue = Paint("#B8484C");
+    static readonly Color Own = Paint("#FFFFFF", 1f), White = Paint("#C9C0A4"), Black = Paint("#0B0B0E"), Mouth = Paint("#14090A"), Hide = Paint("#4B423C"), Bone = Paint("#B9AC86"), Own2 = Paint("#6E6A6A", 1f);
     static readonly Color Ash = Paint("#A4ACB4"), Soot = Paint("#17161A"), Tooth = Paint("#D6C795"), Ember = Paint("#FF9A3C");
 
     static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
@@ -17,19 +17,23 @@ public static class GorillaShapes
     static float HeadRule(Vector3 p)
     {
         var q = V(Mathf.Abs(p.x), p.y, p.z);
-        float d = Egg(p, V(0, 0.035f, -0.025f), V(0.128f, 0.135f, 0.135f));
-        d = Join(d, Egg(p, V(0, -0.075f, 0.045f), V(0.102f, 0.082f, 0.098f)), 0.07f);
-        d = Join(d, Stick(p, V(0, -0.08f, -0.03f), V(0, -0.19f, -0.05f), 0.08f, 0.09f), 0.05f); // neck
-        d = Join(d, Carve(Egg(q, V(0.147f, 0.01f, -0.03f), V(0.036f, 0.056f, 0.045f)), Egg(q, V(0.172f, 0.01f, -0.012f), V(0.024f, 0.036f, 0.03f)), 0.01f), 0.014f);
-        // a tuft of hair that won't lie flat
-        d = Join(d, Stick(p, V(0, 0.15f, -0.02f), V(0.012f, 0.215f, -0.055f), 0.026f, 0.006f), 0.03f);
-        d = Join(d, Stick(p, V(0.02f, 0.15f, -0.035f), V(0.062f, 0.19f, -0.07f), 0.022f, 0.005f), 0.025f);
-        d = Join(d, Stick(p, V(-0.02f, 0.15f, -0.035f), V(-0.045f, 0.2f, -0.075f), 0.022f, 0.005f), 0.025f);
-        return Carve(d, MouthRule(p), 0.008f);
+        float d = Egg(p, V(0, 0.04f, -0.035f), V(0.108f, 0.118f, 0.132f));
+        d = Join(d, Stick(p, V(0, 0.13f, -0.05f), V(0, 0.1f, -0.13f), 0.035f, 0.05f), 0.06f); // the ridge along the skull
+        d = Join(d, Egg(p, V(0, -0.062f, 0.068f), V(0.082f, 0.066f, 0.085f)), 0.045f); // muzzle
+        d = Join(d, Stick(q, V(0, 0.047f, 0.1f), V(0.086f, 0.063f, 0.056f), 0.021f, 0.02f), 0.018f); // heavy brow, frowning
+        d = Join(d, Egg(q, V(0.088f, -0.025f, 0.025f), V(0.034f, 0.062f, 0.055f)), 0.035f); // jaw muscle
+        d = Join(d, Egg(p, V(0, -0.012f, 0.133f), V(0.036f, 0.02f, 0.024f)), 0.018f); // flat nose
+        d = Join(d, Stick(p, V(0, -0.05f, -0.05f), V(0, -0.17f, -0.07f), 0.088f, 0.095f), 0.05f); // thick neck
+        d = Join(d, Carve(Egg(q, V(0.122f, 0.018f, -0.04f), V(0.022f, 0.042f, 0.03f)), Egg(q, V(0.138f, 0.018f, -0.03f), V(0.014f, 0.027f, 0.019f)), 0.006f), 0.01f);
+        d = Carve(d, Stick(p, V(0.125f, 0.075f, -0.05f), V(0.17f, 0.045f, -0.04f), 0.014f, 0.02f), 0.004f); // a bite out of one ear
+        d = Carve(d, SocketsRule(p), 0.012f);
+        return Carve(d, SnarlRule(p), 0.006f);
     }
 
-    // Wide at the top and round underneath: a mouth hanging open
-    static float MouthRule(Vector3 p) => Mathf.Max(Egg(p, V(0, -0.068f, 0.13f), V(0.066f, 0.058f, 0.075f)), p.y + 0.066f);
+    static float SocketsRule(Vector3 p) => Egg(V(Mathf.Abs(p.x), p.y, p.z), V(0.042f, 0.016f, 0.118f), V(0.026f, 0.0135f, 0.036f));
+
+    // A wide mouth, pulled down at the ends
+    static float SnarlRule(Vector3 p) => Egg(V(p.x, p.y + 0.077f + p.x * p.x * 6f, p.z), V(0, 0, 0.14f), V(0.064f, 0.0125f, 0.062f));
 
     /// <summary>Zero is between the eyes and the back of the skull.</summary>
     public static Mesh Head => Get("Gorilla Head", kit =>
@@ -37,66 +41,135 @@ public static class GorillaShapes
         kit.Skin(HeadRule, p =>
         {
             var q = V(Mathf.Abs(p.x), p.y, 0f);
-            float face = Join(Egg(q, V(0, -0.082f, 0), V(0.088f, 0.078f, 1f)), Egg(q, V(0.05f, 0.028f, 0), V(0.056f, 0.056f, 1f)), 0.02f);
-            float pale = p.z > 0f ? Inside(face, 0.007f) : 0f;
-            pale = Mathf.Max(pale, Inside(Egg(V(Mathf.Abs(p.x), p.y, p.z), V(0.172f, 0.01f, -0.012f), V(0.027f, 0.04f, 0.034f)), 0.005f)); // inside the ears
-            return Color.Lerp(Color.Lerp(Own, Pale, pale), Mouth, Inside(MouthRule(p) - 0.008f, 0.005f));
-        }, V(-0.21f, -0.3f, -0.2f), V(0.21f, 0.24f, 0.17f), 0.0155f);
+            float face = Join(Egg(q, V(0, -0.066f, 0), V(0.074f, 0.064f, 1f)), Egg(q, V(0.036f, 0.022f, 0), V(0.05f, 0.032f, 1f)), 0.03f);
+            float bare = p.z > 0.02f ? Inside(face, 0.008f) : 0f;
+            bare = Mathf.Max(bare, Inside(Egg(V(Mathf.Abs(p.x), p.y, p.z), V(0.138f, 0.018f, -0.03f), V(0.016f, 0.03f, 0.022f)), 0.004f));
+            Color c = Thin(Matted(p), Grime(p, Hide), bare);
+            // an old scar across one eye
+            float scar = Stick(V(p.x, p.y, 0), V(0.02f, 0.085f, 0), V(0.072f, -0.045f, 0), 0.0035f, 0.0035f);
+            if (p.z > 0.02f) c = Color.Lerp(c, Paint("#8C6A62"), 0.85f * Inside(scar, 0.004f));
+            float dark = Mathf.Max(Inside(SocketsRule(p) - 0.006f, 0.007f) * 0.9f, Inside(SnarlRule(p) - 0.004f, 0.004f));
+            return Color.Lerp(c, Mouth, dark);
+        }, V(-0.19f, -0.28f, -0.22f), V(0.19f, 0.2f, 0.18f), 0.0135f);
         for (int s = -1; s <= 1; s += 2)
         {
-            var socket = V(0.054f * s, 0.032f, 0.087f);
-            kit.Ball(socket, Vector3.one * 0.044f, White, 16);
-            kit.Ball(socket + V(-0.003f * s, 0.001f, 0.0195f), Vector3.one * 0.03f, Black, 14);
-            kit.Ball(Touch(HeadRule, V(0.013f * s, -0.033f, 0.25f), Vector3.back), V(0.006f, 0.005f, 0.004f), Black, 8);
-            kit.Box(V(0.0125f * s, -0.074f, 0.124f), Quaternion.Euler(-6, 0, 0), V(0.022f, 0.022f, 0.009f), White); // two big front teeth
+            // Small sunken eyes. One has gone blind.
+            var eye = V(0.041f * s, 0.017f, 0.078f);
+            kit.Ball(eye, Vector3.one * 0.0155f, Paint("#8F8468"), 12);
+            kit.Ball(eye + V(-0.001f * s, -0.001f, 0.0055f), Vector3.one * 0.0117f, s > 0 ? Paint("#8E9490") : Paint("#8A4A12"), 10);
+            if (s < 0) kit.Ball(eye + V(0.001f, -0.001f, 0.0125f), Vector3.one * 0.0056f, Black, 8);
+            kit.Ball(Touch(HeadRule, V(0.013f * s, -0.014f, 0.25f), Vector3.back), V(0.008f, 0.006f, 0.005f), Black, 8);
+            // Long yellow canines, one snapped short
+            Vector3 fang = V(0.036f * s, -0.077f, 0.131f);
+            kit.Lathe(fang, fang + V(0, s > 0 ? -0.034f : -0.02f, 0.005f), 7, t => Bone, 0f, (0.0085f, 0f), (0.0075f, 0.45f), s > 0 ? (0f, 1f) : (0.004f, 1f), (0f, 1.02f));
+            fang = V(0.047f * s, -0.098f, 0.118f);
+            kit.Lathe(fang, fang + V(0, 0.026f, 0.007f), 7, t => Bone, 0f, (0.0075f, 0f), (0.006f, 0.5f), (0f, 1f));
         }
-        kit.Ball(V(0, -0.117f, 0.092f), V(0.042f, 0.013f, 0.044f), Tongue, 12);
+        for (int i = 0; i < 5; i++) if (i != 3) // one tooth is missing
+        {
+            float a = (i - 2f) / 2f;
+            Vector3 root = V(a * 0.023f, -0.069f, 0.143f - a * a * 0.005f);
+            kit.Lathe(root, root + V(0, -0.014f - i % 2 * 0.003f, 0.001f), 6, t => Bone, 0f, (0.0052f, 0f), (0.0056f, 0.6f), (0f, 1f));
+        }
     });
+
+    // From fur to skin. Halfway would look pale, because fur is stored as white, so that part is darkened.
+    static Color Thin(Color fur, Color skin, float t)
+    {
+        Color c = Color.Lerp(fur, skin, t);
+        float k = 1f - 2f * t * (1f - t);
+        return new Color(c.r * k, c.g * k, c.b * k, c.a);
+    }
+
+    // The player's colour, filthier in some places than others
+    static Color Matted(Vector3 p) => Color.Lerp(Own, Own2, 0.85f * Mathf.InverseLerp(0.38f, 0.72f, Mathf.PerlinNoise(p.x * 13f + 31f, p.y * 11f + p.z * 9f + 17f)));
 
     static float BodyRule(Vector3 p)
     {
         var q = V(Mathf.Abs(p.x), p.y, p.z);
-        float d = Stick(p, V(0, 0.09f, 0), V(0, -0.085f, 0.005f), 0.115f, 0.14f);
-        d = Join(d, Egg(q, V(0.135f, 0.115f, 0), V(0.072f, 0.07f, 0.07f)), 0.07f);
-        return Join(d, Stick(p, V(0, 0.1f, 0), V(0, 0.15f, 0), 0.085f, 0.08f), 0.05f);
+        float d = Stick(p, V(0, 0.08f, -0.005f), V(0, -0.1f, 0), 0.135f, 0.095f);
+        d = Join(d, Egg(q, V(0.062f, 0.065f, 0.075f), V(0.075f, 0.058f, 0.05f)), 0.035f); // chest
+        d = Join(d, Egg(q, V(0.135f, 0.12f, -0.005f), V(0.082f, 0.082f, 0.082f)), 0.06f); // shoulders
+        d = Join(d, Egg(q, V(0.075f, 0.05f, -0.075f), V(0.08f, 0.11f, 0.06f)), 0.05f); // back
+        d = Join(d, Stick(p, V(0, 0.1f, -0.01f), V(0, 0.15f, 0), 0.095f, 0.09f), 0.05f);
+        return d + 0.005f * Mathf.Sin(p.y * 105f) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, -0.03f, p.y)) * Mathf.InverseLerp(0.02f, 0.06f, q.x); // starved ribs
     }
 
     /// <summary>From the round end at the bottom up to the neck, about 45 cm.</summary>
     public static Mesh Body => Get("Gorilla Body", kit =>
     {
-        kit.Skin(BodyRule, p => Color.Lerp(Own, Pale, p.z > 0f ? Inside(Egg(V(p.x, p.y, 0), V(0, -0.055f, 0), V(0.082f, 0.115f, 1f)), 0.007f) : 0f),
-            V(-0.24f, -0.26f, -0.18f), V(0.24f, 0.33f, 0.18f), 0.021f);
-        // A staff badge, clipped on crooked
-        Vector3 chest = Touch(BodyRule, V(-0.072f, 0.105f, 0.3f), Vector3.back);
-        Quaternion turn = Quaternion.Euler(-14, -20, 7);
-        kit.Box(chest, turn, V(0.052f, 0.068f, 0.008f), White);
-        kit.Box(chest + turn * V(0, 0.024f, 0.002f), turn, V(0.052f, 0.02f, 0.008f), Paint("#E08A1E"));
-        kit.Box(chest + turn * V(-0.012f, -0.008f, 0.002f), turn, V(0.018f, 0.024f, 0.008f), Soot);
-        kit.Box(chest + turn * V(0, 0.038f, 0.002f), turn, V(0.014f, 0.016f, 0.012f), Soot);
+        kit.Skin(BodyRule, p =>
+        {
+            float bare = p.z > 0f ? Inside(Egg(V(Mathf.Abs(p.x), p.y, 0), V(0.045f, 0.06f, 0), V(0.068f, 0.05f, 1f)), 0.012f) : 0f;
+            Color c = Thin(Matted(p), Grime(p, Hide), bare * 0.55f);
+            float claws = 1f; // three old claw marks
+            for (int i = 0; i < 3; i++) claws = Mathf.Min(claws, Stick(V(p.x, p.y, 0), V(-0.075f + i * 0.03f, 0.1f, 0), V(-0.02f + i * 0.03f, -0.02f, 0), 0.004f, 0.002f));
+            if (p.z > 0f) c = Color.Lerp(c, Paint("#7A5650"), 0.8f * Inside(claws, 0.006f));
+            return Thin(c, Soot, 0.9f * Mathf.InverseLerp(-0.1f, -0.19f, p.y + 0.012f * Mathf.Sin(p.x * 70f)));
+        }, V(-0.25f, -0.24f, -0.19f), V(0.25f, 0.28f, 0.19f), 0.0175f);
     });
 
-    /// <summary>One piece of arm, one unit long and one unit thick, with round ends that fit together at the elbow.</summary>
-    public static Mesh Limb => Get("Gorilla Limb", kit => kit.Lathe(Vector3.zero, Vector3.up, 12, t => Own, 1f,
-        (0f, -0.2f), (0.5f, -0.16f), (0.82f, -0.09f), (0.95f, 0f), (1.04f, 0.3f), (1f, 0.7f), (1.03f, 1f), (0.9f, 1.12f), (0.55f, 1.21f), (0f, 1.25f)));
+    static readonly Color Blood = Paint("#A00808"), Flesh = Paint("#7A0E0C");
 
-    /// <summary>Three fat fingers and a thumb on the inside. The palm is as big as a real hand, so touching things still looks right.</summary>
+    /// <summary>A drop of blood, about one unit in radius.</summary>
+    public static Mesh Drop => Get("Blood Drop", kit => kit.Skin(p => Join(Egg(p, Vector3.zero, V(0.7f, 0.65f, 0.8f)), Egg(p, V(0.2f, 0.1f, -0.7f), V(0.35f, 0.35f, 0.6f)), 0.3f), p => Blood, -1.5f * Vector3.one, 1.5f * Vector3.one, 0.34f, 0f));
+
+    /// <summary>A splash on the floor, flat, about one unit in radius.</summary>
+    public static Mesh Splash => Get("Blood Splash", kit => kit.Skin(p =>
+    {
+        float a = Mathf.Atan2(p.z, p.x), r = 0.72f + 0.16f * Mathf.Sin(a * 5f + 1f) + 0.1f * Mathf.Sin(a * 9f + 2f);
+        float d = Egg(p, Vector3.zero, V(r, 0.12f, r));
+        d = Mathf.Min(d, Egg(p, V(1.05f, 0, 0.35f), V(0.16f, 0.1f, 0.13f)));
+        return Mathf.Min(d, Egg(p, V(-0.75f, 0, -0.85f), V(0.13f, 0.1f, 0.17f)));
+    }, p => Blood, V(-1.3f, -0.2f, -1.3f), V(1.3f, 0.2f, 1.3f), 0.11f, 0f));
+
+    /// <summary>Where something came off: raw, ragged and wet, with bone sticking out. Forward is outwards, one unit in radius.</summary>
+    public static Mesh Stump => Get("Stump", kit =>
+    {
+        kit.Skin(p =>
+        {
+            float a = Mathf.Atan2(p.y, p.x), r = 1.02f + 0.09f * Mathf.Sin(a * 6f) + 0.06f * Mathf.Sin(a * 11f + 1f);
+            float d = Egg(p, V(0, 0, -0.1f), V(r, r, 0.42f));
+            for (int i = 0; i < 5; i++) // torn strands
+            {
+                float b = i * 1.257f + 0.4f;
+                var root = V(Mathf.Cos(b) * 0.7f, Mathf.Sin(b) * 0.7f, 0.05f);
+                d = Join(d, Stick(p, root, root * 1.1f + V(0, -0.12f, 0.35f + 0.15f * (i % 3)), 0.16f, 0.06f), 0.12f);
+            }
+            return d;
+        }, p => Color.Lerp(Blood, Flesh, 0.5f + 0.5f * Mathf.Sin(p.x * 9f + Mathf.Sin(p.y * 7f) * 2f)), -1.35f * Vector3.one, 1.35f * Vector3.one, 0.17f, 0f);
+        kit.Lathe(V(0, 0, -0.1f), V(0.04f, 0.03f, 0.75f), 8, t => Color.Lerp(Paint("#D8C6A8"), Blood, t < 0.45f ? 0.75f : 0.1f), 0f, (0.3f, 0f), (0.24f, 0.5f), (0.3f, 0.85f), (0.17f, 1f), (0.12f, 0.86f), (0f, 0.8f));
+    });
+
+    /// <summary>Three thick fingers and a thumb on the inside. The palm is as big as a real hand, so touching things still looks right.</summary>
     public static Mesh Hand(bool left) => Get("Gorilla Hand " + (left ? "Left" : "Right"), kit =>
     {
+        float m = left ? 1f : -1f;
+        var fingers = new (Vector3 root, Vector3 mid, Vector3 tip)[4];
+        for (int i = 0; i < 3; i++)
+        {
+            float x = i - 1f, reach = i == 1 ? 0.01f : 0f;
+            fingers[i] = (V(0.033f * x, 0.002f, 0.032f), V(0.04f * x, 0.009f, 0.08f + reach), V(0.043f * x, -0.013f, 0.118f + reach));
+        }
+        fingers[3] = (V(0.028f, 0, -0.012f), V(0.07f, -0.002f, 0.022f), V(0.083f, -0.013f, 0.054f));
         float Rule(Vector3 p)
         {
-            if (!left) p.x = -p.x;
-            float d = Egg(p, V(0, 0.002f, 0), V(0.056f, 0.03f, 0.058f));
-            d = Join(d, Stick(p, V(0, 0.004f, -0.03f), V(0, 0.006f, -0.095f), 0.037f, 0.053f), 0.03f);
-            for (int i = -1; i <= 1; i++)
+            p.x *= m;
+            float d = Egg(p, V(0, 0.002f, 0.006f), V(0.052f, 0.029f, 0.052f));
+            d = Join(d, Stick(p, V(0, 0.002f, -0.02f), V(0, 0.001f, -0.036f), 0.03f, 0.026f), 0.02f);
+            foreach (var (root, mid, tip) in fingers)
             {
-                float reach = i == 0 ? 0.01f : 0f;
-                Vector3 root = V(0.034f * i, 0.002f, 0.035f), mid = V(0.042f * i, 0.005f, 0.082f + reach), tip = V(0.046f * i, -0.014f, 0.12f + reach);
-                d = Join(d, Mathf.Min(Stick(p, root, mid, 0.0195f, 0.018f), Stick(p, mid, tip, 0.018f, 0.0165f)), 0.012f);
+                d = Join(d, Mathf.Min(Stick(p, root, mid, 0.0175f, 0.0155f), Stick(p, mid, tip, 0.0155f, 0.0135f)), 0.01f);
+                d = Join(d, (p - mid).magnitude - 0.0185f, 0.008f); // knuckles
             }
-            Vector3 joint = V(0.074f, -0.004f, 0.022f);
-            return Join(d, Mathf.Min(Stick(p, V(0.03f, 0, -0.015f), joint, 0.021f, 0.019f), Stick(p, joint, V(0.088f, -0.014f, 0.055f), 0.019f, 0.017f)), 0.014f);
+            return d;
         }
-        kit.Skin(Rule, p => Color.Lerp(Own, Pale, p.z > -0.05f ? Mathf.InverseLerp(-0.008f, -0.018f, p.y) : 0f), V(-0.13f, -0.07f, -0.17f), V(0.13f, 0.08f, 0.17f), 0.0112f);
+        kit.Skin(Rule, p => Color.Lerp(Hide, Soot, 0.55f * Mathf.InverseLerp(0.06f, 0.12f, p.z)), V(-0.12f, -0.06f, -0.1f), V(0.12f, 0.07f, 0.16f), 0.0098f, 1f);
+        foreach (var (_, mid, tip) in fingers) // cracked nails
+        {
+            Vector3 way = (tip - mid).normalized, from = tip + way * 0.004f + Vector3.up * 0.004f, to = tip + way * 0.021f;
+            kit.Lathe(V(from.x * m, from.y, from.z), V(to.x * m, to.y, to.z), 6, t => Soot, 0f, (0.0095f, 0f), (0.0085f, 0.5f), (0f, 1f));
+        }
     });
 
     // ---- Lope ----
@@ -183,9 +256,8 @@ public static class GorillaShapes
         for (int i = 0; i < 9; i++) kit.Lathe(Hook(i), Hook(i + 1), 6, t => Soot, 0f, (0f, -0.1f), (0.008f, 0f), (0.008f, 1f), (0f, 1.1f));
     });
 
-    /// <summary>One piece of a long heavy arm. The lower one is dipped in tar.</summary>
-    public static Mesh LopeLimb(bool lower) => Get(lower ? "Lope Forearm" : "Lope Upper Arm", kit => kit.Lathe(Vector3.zero, Vector3.up, 12, t => lower ? Color.Lerp(Ash, Soot, Mathf.InverseLerp(0.36f, 0.56f, t)) : Ash, 0.6f,
-        (0f, -0.16f), (0.5f, -0.13f), (0.84f, -0.07f), (0.95f, 0f), (1.05f, 0.2f), (1f, 0.36f), (0.95f, 0.46f), (0.9f, 0.56f), (0.9f, 0.8f), (0.98f, 1f), (0.85f, 1.1f), (0.52f, 1.18f), (0f, 1.21f)));
+    /// <summary>A short thick neck, one unit long and one thick.</summary>
+    public static Mesh LopeNeck => Get("Lope Neck", kit => kit.Lathe(Vector3.zero, Vector3.up, 12, t => Ash, 0.6f, (1.1f, 0f), (1f, 0.3f), (1f, 0.7f), (1f, 1f)));
 
     public static Mesh LopeHand(bool left) => Get("Lope Hand " + (left ? "Left" : "Right"), kit =>
     {
@@ -200,7 +272,7 @@ public static class GorillaShapes
         float Rule(Vector3 p)
         {
             p.x *= m;
-            float d = Join(Egg(p, V(0, 0, 0), V(0.057f, 0.029f, 0.06f)), Stick(p, V(0, 0, -0.03f), V(0, 0, -0.09f), 0.036f, 0.046f), 0.03f);
+            float d = Join(Egg(p, V(0, 0, 0), V(0.057f, 0.029f, 0.06f)), Stick(p, V(0, 0, -0.03f), V(0, 0, -0.055f), 0.036f, 0.034f), 0.03f);
             foreach (var (root, mid, tip) in fingers) d = Join(d, Mathf.Min(Stick(p, root, mid, 0.0185f, 0.0175f), Stick(p, mid, tip, 0.0175f, 0.013f)), 0.012f);
             return d;
         }
