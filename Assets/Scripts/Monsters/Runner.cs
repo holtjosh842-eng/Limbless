@@ -6,7 +6,8 @@ public class Runner : MonoBehaviour
     public static readonly System.Collections.Generic.List<Runner> All = new System.Collections.Generic.List<Runner>();
 
     public MonsterPicker picker;
-    public Material suit, skin, glove;
+    public Material suit, skin, glove, dark, white;
+    public Mesh headMesh, bodyMesh, bootMesh, gloveLeft, gloveRight;
     public float strollSpeed = 1.4f, runSpeed = 4.1f, scareDistance = 7f, catchDistance = 0.95f;
     [Tooltip("Seconds of running before it trips, and how long the trip slows it.")] public float stamina = 3.5f, trip = 1.1f;
     public float roomHalf = 18.5f;
@@ -35,23 +36,22 @@ public class Runner : MonoBehaviour
         voice.spatialBlend = 1f;
         voice.minDistance = 3f;
         whistle = Synth.Make("Whistle", 0.7f, t => Mathf.Sin(2f * Mathf.PI * (1100f * t - 620f * t * t)) * 0.4f);
-        Part(PrimitiveType.Capsule, suit, new Vector3(0, 0.72f, 0), new Vector3(0.42f, 0.42f, 0.36f));
-        Part(PrimitiveType.Sphere, skin, new Vector3(0, 1.32f, 0), Vector3.one * 0.30f);
-        Part(PrimitiveType.Sphere, glove, new Vector3(0, 1.43f, 0), new Vector3(0.36f, 0.18f, 0.36f));
-        handL = Part(PrimitiveType.Sphere, glove, new Vector3(-0.34f, 0.8f, 0), Vector3.one * 0.2f);
-        handR = Part(PrimitiveType.Sphere, glove, new Vector3(0.34f, 0.8f, 0), Vector3.one * 0.2f);
-        footL = Part(PrimitiveType.Sphere, suit, new Vector3(-0.12f, 0.1f, 0), new Vector3(0.16f, 0.2f, 0.28f));
-        footR = Part(PrimitiveType.Sphere, suit, new Vector3(0.12f, 0.1f, 0), new Vector3(0.16f, 0.2f, 0.28f));
+        Part(bodyMesh, new Vector3(0, 0.62f, 0), 1.25f, suit, glove, dark);
+        Part(headMesh, new Vector3(0, 1.16f, 0.01f), 1.3f, skin, glove, dark, white);
+        handL = Part(gloveLeft, new Vector3(-0.34f, 0.8f, 0), 1.5f, glove, suit);
+        handR = Part(gloveRight, new Vector3(0.34f, 0.8f, 0), 1.5f, glove, suit);
+        footL = Part(bootMesh, new Vector3(-0.12f, 0.08f, 0), 1.05f, dark, glove);
+        footR = Part(bootMesh, new Vector3(0.12f, 0.08f, 0), 1.05f, dark, glove);
     }
 
-    Transform Part(PrimitiveType type, Material material, Vector3 at, Vector3 size)
+    Transform Part(Mesh mesh, Vector3 at, float size, params Material[] materials)
     {
-        var part = GameObject.CreatePrimitive(type);
-        Destroy(part.GetComponent<Collider>());
+        var part = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
         part.transform.SetParent(transform, false);
         part.transform.localPosition = at;
-        part.transform.localScale = size;
-        part.GetComponent<Renderer>().sharedMaterial = material;
+        part.transform.localScale = Vector3.one * size;
+        part.GetComponent<MeshFilter>().sharedMesh = mesh;
+        part.GetComponent<Renderer>().sharedMaterials = materials;
         return part.transform;
     }
 
@@ -86,12 +86,14 @@ public class Runner : MonoBehaviour
 
         step += dt * speed * 3.2f;
         float swing = Mathf.Sin(step) * (scared ? 0.26f : 0.13f);
-        footL.localPosition = new Vector3(-0.12f, 0.1f, swing);
-        footR.localPosition = new Vector3(0.12f, 0.1f, -swing);
+        footL.localPosition = new Vector3(-0.12f, 0.08f + Mathf.Max(0f, -Mathf.Cos(step)) * 0.07f * Mathf.Min(1f, speed), swing);
+        footR.localPosition = new Vector3(0.12f, 0.08f + Mathf.Max(0f, Mathf.Cos(step)) * 0.07f * Mathf.Min(1f, speed), -swing);
         // panicking runners wave their gloves over their heads
         float arms = scared ? 1.55f : 0.8f;
         handL.localPosition = new Vector3(-0.36f, arms, -swing);
         handR.localPosition = new Vector3(0.36f, arms, swing);
+        Quaternion hang = Quaternion.Euler(scared ? -70f : 65f, 0f, 0f);
+        handL.localRotation = handR.localRotation = hang;
 
         if (monster && ((away.magnitude < catchDistance + monster.ExtraReach && height < 1.2f) || Touched(picker.body.left) || Touched(picker.body.right))) Catch();
     }
@@ -134,6 +136,7 @@ public class Runner : MonoBehaviour
         for (int i = 0; i < 30; i++)
         {
             var spot = new Vector3(Random.Range(-roomHalf, roomHalf), 0f, Random.Range(-roomHalf, roomHalf));
+            if (!Place.Inside(spot)) continue;
             if (Physics.CheckSphere(spot + Vector3.up * 0.8f, 0.6f, 1, QueryTriggerInteraction.Ignore)) continue;
             if (i < 25 && (spot - picker.body.head.position).magnitude < 9f) continue;
             transform.position = spot;

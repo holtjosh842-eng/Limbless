@@ -432,6 +432,13 @@ MonoBehaviour:
   suit: {fileID: 2100000, guid: 519aa4be94d2a9a4d8f5d8538704b74e, type: 2}
   skin: {fileID: 2100000, guid: 2846704f1394bf0428fa8ae9dd6f37a0, type: 2}
   glove: {fileID: 2100000, guid: 32f2a3e44fabc1d4da122df597a6c3c5, type: 2}
+  dark: {fileID: 2100000, guid: 523d43cbb68538445964bdfdd436f043, type: 2}
+  white: {fileID: 2100000, guid: bf6023c56993fdc4db27e576409e1578, type: 2}
+  headMesh: {fileID: 4300000, guid: adb290f9cbb06b349b36bc5adc40924b, type: 2}
+  bodyMesh: {fileID: 4300000, guid: 4b74394401f00374791f7d04527ced03, type: 2}
+  bootMesh: {fileID: 4300000, guid: 556c828b9b738334e9b7d273c905de48, type: 2}
+  gloveLeft: {fileID: 4300000, guid: da0548e7d12cba84390c482f11fdb68c, type: 2}
+  gloveRight: {fileID: 4300000, guid: a1c3ebaac359a1049a5d0537522e1a7a, type: 2}
 --- !u!1 &7574575718926721023
 GameObject:
   m_ObjectHideFlags: 0

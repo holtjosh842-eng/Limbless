@@ -102,11 +102,11 @@ public static class GymBuilder
 
         Player(glove);
         EditorSceneManager.SaveScene(scene, ScenePath);
-        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         AssetDatabase.SaveAssets();
     }
 
-    static void Player(Material glove)
+    /// <summary>The player, monsters, practice workers, mirror, sign, online parts and board. Shared by every map.</summary>
+    public static void Player(Material glove)
     {
         var rig = new GameObject("Player");
         rig.transform.position = new Vector3(0, 1.2f, -6);
@@ -204,7 +204,19 @@ public static class GymBuilder
             runner.suit = suit;
             runner.skin = skin;
             runner.glove = glove;
+            Dress(runner);
         }
+    }
+
+    static void Dress(Runner w) => (w.dark, w.white, w.headMesh, w.bodyMesh, w.bootMesh, w.gloveLeft, w.gloveRight) = (Plain("Dark", new Color(0.13f, 0.13f, 0.16f)), Plain("White", new Color(0.93f, 0.90f, 0.82f)), WorkerShapes.Head, WorkerShapes.Body, WorkerShapes.Boot, Gloves.Get(true), Gloves.Get(false));
+
+    static void Dress(SurvivorLook w) => (w.dark, w.white, w.headMesh, w.bodyMesh, w.bootMesh, w.gloveLeft, w.gloveRight) = (Plain("Dark", new Color(0.13f, 0.13f, 0.16f)), Plain("White", new Color(0.93f, 0.90f, 0.82f)), WorkerShapes.Head, WorkerShapes.Body, WorkerShapes.Boot, Gloves.Get(true), Gloves.Get(false));
+
+    static Material Plain(string name, Color color)
+    {
+        Material material = Mat(name, color);
+        material.SetTexture("_BaseMap", null);
+        return material;
     }
 
     static T Look<T>(string name, Transform parent, Transform head, Transform left, Transform right, Material wire, Material eye, bool own) where T : RodBody
@@ -233,24 +245,22 @@ public static class GymBuilder
         hand.tracked = new GameObject(side + " Controller").transform;
         hand.tracked.SetParent(rig, false);
         hand.tracked.localPosition = new Vector3(x, -0.3f, 0.25f);
-        var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        ball.name = side + " Glove";
-        Object.DestroyImmediate(ball.GetComponent<Collider>());
+        var ball = new GameObject(side + " Glove", typeof(MeshFilter), typeof(MeshRenderer));
+        ball.GetComponent<MeshFilter>().sharedMesh = Gloves.Get(x < 0f);
         ball.transform.SetParent(rig, false);
-        ball.transform.localScale = Vector3.one * 0.12f;
         ball.transform.position = hand.tracked.position;
-        ball.GetComponent<Renderer>().sharedMaterial = glove;
+        ball.GetComponent<Renderer>().sharedMaterials = new[] { glove, Mat("Suit", new Color(0.25f, 0.42f, 0.62f)) };
         hand.visual = ball.transform;
     }
 
-    static void Weak(Vector3 at, Vector3 size, Material material)
+    public static void Weak(Vector3 at, Vector3 size, Material material)
     {
         GameObject box = Box("Weak Wall", at, size, material);
         box.isStatic = false;
         box.AddComponent<WeakWall>().id = weakWalls++;
     }
 
-    static int weakWalls;
+    public static int weakWalls;
 
     // The network manager, and the two things it can send to other players: a person, and the state of the room.
     static void Network(MonsterPicker picker, Material wire, Material rust, Material eye, Material concrete, Material core, Material suit, Material skin, Material glove)
@@ -268,6 +278,7 @@ public static class GymBuilder
         survivor.suit = suit;
         survivor.skin = skin;
         survivor.glove = glove;
+        Dress(survivor);
         player.survivor = survivor;
         var tonne = Look<TonneLook>("Tonne", person.transform, player.head, player.left, player.right, rust, eye, false);
         tonne.concrete = concrete;
@@ -460,7 +471,7 @@ public static class GymBuilder
         return texture;
     }
 
-    static Material Mat(string name, Color color)
+    public static Material Mat(string name, Color color)
     {
         string path = MaterialFolder + "/" + name + ".mat";
         var material = AssetDatabase.LoadAssetAtPath<Material>(path);

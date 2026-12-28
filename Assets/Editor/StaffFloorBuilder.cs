@@ -1,0 +1,629 @@
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+/// <summary>
+/// Builds the Staff Floor: a round hall around a lift shaft, where giant roots have grown down from the surface.
+/// Running it again rebuilds it from scratch, so change this file and never the scene.
+/// </summary>
+public static class StaffFloorBuilder
+{
+    public const string ScenePath = "Assets/Scenes/StaffFloor.unity";
+    const string Folder = "Assets/Materials/Staff Floor";
+    const float R = 20f, Hole = 4.6f, Roof = 7.5f, Top = 27f, Deck = 3.4f, DeckIn = 14.6f;
+    const int Sides = 16;
+
+    // One set of colours for the whole place
+    static readonly Color cream = ShapeKit.Hex("#D9CDB0"), teal = ShapeKit.Hex("#2F6F73"), mustard = ShapeKit.Hex("#E0A030"), tile = ShapeKit.Hex("#A89C86"),
+        tileDark = ShapeKit.Hex("#6F7F7C"), concrete = ShapeKit.Hex("#8E8C86"), roof = ShapeKit.Hex("#6E7478"), root = ShapeKit.Hex("#80604A"), moss = ShapeKit.Hex("#6E9440"),
+        leaf = ShapeKit.Hex("#5C9A46"), coral = ShapeKit.Hex("#DD6A4E"), ivory = ShapeKit.Hex("#EFE3C8"), steel = ShapeKit.Hex("#5C666E"), rust = ShapeKit.Hex("#A5532F"),
+        crate = ShapeKit.Hex("#B98548"), bulb = ShapeKit.Hex("#FFDFA0"), sky = ShapeKit.Hex("#DDF3FF"), haze = ShapeKit.Hex("#5F7F80");
+
+    static ShapeKit kit;
+
+    [MenuItem("VR Game/Rebuild Staff Floor")]
+    public static void Build()
+    {
+        if (EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) BuildNow();
+    }
+
+    static Quaternion Turn(float side) => Quaternion.Euler(0, side * 360f / Sides, 0);
+    static Vector3 Out(float side, float r, float y, float across = 0f) => Turn(side) * new Vector3(across, y, r);
+    static float Width(float r) => 2f * r * Mathf.Tan(Mathf.PI / Sides);
+    static Vector3 Corner(float side, float r) => Out(side + 0.5f, r / Mathf.Cos(Mathf.PI / Sides), 0f);
+
+    public static void BuildNow()
+    {
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        foreach (string folder in new[] { "Assets/Levels", Folder })
+            if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder(System.IO.Path.GetDirectoryName(folder).Replace('\\', '/'), System.IO.Path.GetFileName(folder));
+        Random.InitState(5);
+        GymBuilder.weakWalls = 0;
+        var room = new GameObject("Room");
+        room.AddComponent<Place>().radius = 18.6f;
+        kit = new ShapeKit(room.transform);
+
+        Shell();
+        Shaft();
+        Balcony();
+        Roots();
+        Storeroom();
+        Climbing();
+        Furniture();
+        Plants();
+        Lamps();
+
+        kit.Bake(new Vector3(0, Top - 0.3f, 0), Hole - 0.4f, new Color(4.4f, 4.5f, 4.0f), new Color(0.15f, 0.20f, 0.25f), new Color(0.13f, 0.12f, 0.12f));
+        kit.Place("Assets/Levels/Staff Floor.asset", Surface);
+        Debug.Log("Staff Floor corners: " + kit.Corners);
+
+        Air(room.transform);
+        Scenery();
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        AssetDatabase.SaveAssets();
+        kit = null;
+    }
+
+    // ---- The building ----
+
+    static void Shell()
+    {
+        // Floor: rings of tiles around the lift
+        float[] rings = { 4.6f, 6f, 7.4f, 8.8f, 10.2f, 11.6f, 13f, 14.4f, 15.8f, 17.2f, 18.6f, 20.6f };
+        const int around = 48;
+        kit.cell = 0.42f; // small cells here, so shadows on the floor are crisp
+        for (int r = 0; r + 1 < rings.Length; r++)
+            for (int s = 0; s < around; s++)
+            {
+                float a = s * (float)Sides / around - 0.5f, b = a + (float)Sides / around;
+                Vector3 P(float side, float radius) => Out(side, radius, 0f);
+                Color c = (r + s) % 2 == 0 ? tile : Color.Lerp(tile, tileDark, 0.45f);
+                if (r == 4) c = teal;
+                kit.Quad("tile", P(a, rings[r]), P(b, rings[r]), P(b, rings[r + 1]), P(a, rings[r + 1]), Vector3.up, kit.Vary(c, 0.09f));
+            }
+        kit.cell = 0.8f;
+        Slab("Floor", new Vector3(0, -0.5f, 0), new Vector3(46, 1, 46));
+
+        // The lift platform in the middle, with a striped edge
+        for (int s = 0; s < Sides * 2; s++)
+        {
+            float a = s * 0.5f - 0.25f, b = a + 0.5f;
+            kit.Quad("metal", Out(a, 4.1f, 0.0f), Out(b, 4.1f, 0f), Out(b, 4.62f, 0f), Out(a, 4.62f, 0f), Vector3.up, s % 2 == 0 ? mustard : steel * 0.5f);
+            kit.Quad("metal", Vector3.zero, Out(a, 4.1f, 0f), Out((a + b) * 0.5f, 4.1f, 0f), Out(b, 4.1f, 0f), Vector3.up, kit.Vary(steel, 0.08f));
+        }
+
+        for (int s = 0; s < Sides; s++)
+        {
+            float w = Width(R);
+            if (s == 8)
+            {
+                // The mirror window
+                foreach (float side in new[] { -1f, 1f }) Wall(s, side * (w / 4f + 1f), w / 2f - 2f, 0f, Roof);
+                Wall(s, 0, 4f, 3f, Roof);
+                foreach (float side in new[] { -1f, 1f }) kit.Box("metal", Out(s, R - 0.05f, 1.5f, side * 2.05f), Turn(s), new Vector3(0.2f, 3.2f, 0.3f), mustard, false);
+                kit.Box("metal", Out(s, R - 0.05f, 3.05f), Turn(s), new Vector3(4.3f, 0.2f, 0.3f), mustard, false);
+                Slab("Mirror Glass", Out(s, R + 0.5f, 1.5f), new Vector3(4, 3, 1));
+                kit.Box("tile", new Vector3(0, -0.5f, -28), Quaternion.identity, new Vector3(18, 1, 14), tileDark, false);
+                kit.Box("wall", new Vector3(0, 3, -34), Quaternion.identity, new Vector3(18, 8, 0.4f), teal, false);
+                foreach (float side in new[] { -9f, 9f }) kit.Box("wall", new Vector3(side, 3, -28), Quaternion.identity, new Vector3(0.4f, 8, 13), teal, false);
+                kit.Box("wall", new Vector3(0, 6.5f, -28), Quaternion.identity, new Vector3(18, 0.4f, 13), roof, false);
+                kit.lamps.Add(new ShapeKit.Lamp { at = new Vector3(0, 4.6f, -25), colour = new Color(1.6f, 1.4f, 1.1f), reach = 4f });
+                continue;
+            }
+            Wall(s, 0, w, 0f, Roof);
+        }
+
+        // Ceiling: one wedge for each side, with a beam under every join
+        for (int s = 0; s < Sides; s++)
+        {
+            Vector3[] wedge = { Corner(s - 1, Hole), Corner(s - 1, R + 1f), Corner(s, R + 1f), Corner(s, Hole) };
+            GameObject slab = kit.Slab("wall", wedge, Roof, Roof + 0.8f, roof, kit.Vary(roof, 0.05f));
+            ShapeKit.Feel(slab, MoveSurface.Sound.Stone);
+            kit.Box("metal", Out(s + 0.5f, (R + Hole) * 0.5f + 0.3f, Roof - 0.16f), Turn(s + 0.5f), new Vector3(0.34f, 0.36f, R - Hole - 0.4f), kit.Vary(steel, 0.1f), true, 0.05f);
+        }
+    }
+
+    static void Wall(float side, float across, float width, float from, float to)
+    {
+        float middle = (from + to) * 0.5f;
+        Slab("Wall", Out(side, R + 0.5f, middle, across), new Vector3(width, to - from, 1f), Turn(side));
+        void Band(float y0, float y1, Color c, float thick)
+        {
+            y0 = Mathf.Max(y0, from);
+            if (y1 - y0 < 0.02f) return;
+            kit.Box("wall", Out(side, R + 0.25f - thick * 0.5f, (y0 + y1) * 0.5f, across), Turn(side), new Vector3(width, y1 - y0, 0.5f + thick), c, false, 0.03f);
+        }
+        Band(0f, 0.22f, steel, 0.16f);
+        Band(0.22f, 1.5f, kit.Vary(teal, 0.07f), 0.06f);
+        Band(1.5f, 1.66f, mustard, 0.1f);
+        Band(1.66f, to, kit.Vary(cream, 0.05f), 0f);
+    }
+
+    static void Shaft()
+    {
+        float w = Width(Hole);
+        for (int s = 0; s < Sides; s++)
+        {
+            Slab("Shaft Wall", Out(s, Hole + 0.5f, (Roof + Top) * 0.5f), new Vector3(w + 0.2f, Top - Roof, 1f), Turn(s));
+            for (int y = 0; y < 5; y++)
+            {
+                float tall = (Top - Roof) / 5f;
+                kit.Box("wall", Out(s, Hole + 0.2f, Roof + tall * (y + 0.5f)), Turn(s), new Vector3(w, tall, 0.4f), kit.Vary(Color.Lerp(concrete, moss, y * 0.09f), 0.1f), false, 0.05f);
+            }
+            // Striped lip where the shaft meets the ceiling
+            kit.Box("metal", Out(s, Hole - 0.02f, Roof + 0.1f), Turn(s), new Vector3(w * 0.98f, 0.5f, 0.12f), s % 2 == 0 ? mustard : steel * 0.6f, false, 0.03f);
+            kit.Quad("glow", new Vector3(0, Top, 0), Out(s - 0.5f, Hole + 0.3f, Top), Out(s, Hole + 0.3f, Top), Out(s + 0.5f, Hole + 0.3f, Top), Vector3.down, ShapeKit.Glow(sky));
+        }
+        Slab("Shaft Lid", new Vector3(0, Top + 0.5f, 0), new Vector3(12, 1, 12));
+
+        // The old lift, stuck at an angle: something to climb to
+        Quaternion tilt = Quaternion.Euler(7, 25, -6);
+        Vector3 at = new Vector3(0.9f, 14f, 0.6f);
+        void Part(Vector3 p, Vector3 size, Color c) => ShapeKit.Feel(kit.Box("metal", at + tilt * p, tilt, size, c), MoveSurface.Sound.Metal, true);
+        Part(new Vector3(0, 0, 0), new Vector3(3, 0.25f, 3), mustard);
+        Part(new Vector3(0, 2.6f, 0), new Vector3(3, 0.2f, 3), rust);
+        foreach (float x in new[] { -1.4f, 1.4f })
+            foreach (float z in new[] { -1.4f, 1.4f }) Part(new Vector3(x, 1.3f, z), new Vector3(0.16f, 2.5f, 0.16f), steel);
+        Part(new Vector3(-1.42f, 0.7f, 0), new Vector3(0.08f, 1.1f, 2.7f), Color.Lerp(mustard, rust, 0.4f));
+        for (int i = 0; i < 4; i++)
+            kit.Tube("metal", new[] { at + tilt * new Vector3(i % 2 * 0.5f - 0.25f, 2.7f, i / 2 * 0.5f - 0.25f), new Vector3(i % 2 * 0.4f - 0.2f, Top, i / 2 * 0.4f - 0.2f) }, new[] { 0.035f, 0.035f }, 5, steel * 0.6f, 0f, MoveSurface.Sound.Metal, true);
+    }
+
+    static void Balcony()
+    {
+        for (int i = -3; i <= 3; i++)
+        {
+            Vector3[] deck = { Corner(i - 1, DeckIn), Corner(i - 1, R + 0.4f), Corner(i, R + 0.4f), Corner(i, DeckIn) };
+            ShapeKit.Feel(kit.Slab("wood", deck, Deck - 0.3f, Deck, kit.Vary(crate * 0.8f, 0.08f), steel * 0.7f), MoveSurface.Sound.Wood);
+            float w = Width(DeckIn);
+            Quaternion turn = Turn(i);
+            kit.Box("metal", Out(i, DeckIn - 0.05f, Deck - 0.15f), turn, new Vector3(w, 0.42f, 0.14f), mustard, false);
+            if (i == 0) continue; // a gap in the railing to jump from
+            ShapeKit.Feel(kit.Box("metal", Out(i, DeckIn + 0.1f, Deck + 0.8f), turn, new Vector3(w, 0.1f, 0.1f), steel, true, 0.03f), MoveSurface.Sound.Metal, true);
+            for (int p = -2; p <= 2; p++)
+                kit.Box("metal", Out(i, DeckIn + 0.1f, Deck + 0.4f, p * w * 0.23f), turn, new Vector3(0.06f, 0.8f, 0.06f), steel, true, 0.015f);
+        }
+        for (int i = -4; i <= 3; i++)
+        {
+            Vector3 at = Corner(i, DeckIn + 0.35f);
+            ShapeKit.Feel(kit.Spin("wall", at, Quaternion.identity, new[] { new Vector2(0.42f, 0), new Vector2(0.42f, 0.35f), new Vector2(0.28f, 0.5f), new Vector2(0.28f, Deck - 0.7f), new Vector2(0.45f, Deck - 0.3f) }, 8, k => k == 0 ? teal : cream), MoveSurface.Sound.Stone);
+        }
+        // A ramp up at one end
+        Vector3 foot = Out(4.9f, 17f, 0f), head = Out(3.55f, 17.2f, Deck);
+        Vector3 along = head - foot;
+        ShapeKit.Feel(kit.Box("metal", (foot + head) * 0.5f - Vector3.up * 0.1f, Quaternion.LookRotation(along), new Vector3(2f, 0.2f, along.magnitude + 0.3f), steel), MoveSurface.Sound.Metal);
+        for (int i = 1; i < 9; i++)
+            kit.Box("metal", Vector3.Lerp(foot, head, i / 9f) + Vector3.up * 0.02f, Quaternion.LookRotation(along), new Vector3(1.8f, 0.06f, 0.1f), mustard, false, 0.02f);
+    }
+
+    // ---- Things to climb ----
+
+    static void Roots()
+    {
+        float[] lands = { 38f, 97f, 142f, 231f, 303f };
+        float[] thick = { 0.62f, 0.5f, 0.55f, 0.6f, 0.48f };
+        for (int i = 0; i < lands.Length; i++)
+        {
+            Vector3 P(float turnBack, float r, float y) => Quaternion.Euler(0, lands[i] - turnBack, 0) * new Vector3(0, y, r);
+            float t = thick[i];
+            kit.Tube("bark", new[] { P(95, 3.7f, Top + 1), P(75, 3.8f, 21), P(48, 3.7f, 15), P(24, 3.6f, 10.5f), P(10, 4.0f + i * 0.05f, 7f), P(2, 6.4f, 4.6f), P(-5, 9f, 2.5f), P(0, 11.4f, 0.5f), P(4, 13.4f, -0.9f) },
+                new[] { t * 0.8f, t * 0.85f, t * 0.9f, t * 0.95f, t, t * 0.95f, t * 0.85f, t * 0.75f, t * 0.4f }, 8, root, 0.14f, MoveSurface.Sound.Wood, true);
+            // Side roots where it meets the floor
+            for (int k = -1; k <= 1; k += 2)
+                kit.Tube("bark", new[] { P(0, 9.9f, 1.55f), P(k * 8f, 10.9f, 0.6f), P(k * 15f, 12.2f, -0.25f) }, new[] { t * 0.45f, t * 0.36f, t * 0.14f }, 6, root * 0.9f, 0.16f, MoveSurface.Sound.Wood, true, 4);
+        }
+        // Roots that run between the others and the balcony, as high paths
+        kit.Tube("bark", new[] { Out(1.7f, 6.3f, 4.6f), Out(1.9f, 10f, 5.2f), Out(2.2f, 14f, 4.7f), Out(2.45f, 18f, 5.2f), Out(2.5f, 20.6f, 5.6f) }, new[] { 0.3f, 0.27f, 0.25f, 0.24f, 0.2f }, 7, root, 0.14f, MoveSurface.Sound.Wood, true);
+        kit.Tube("bark", new[] { Out(13.4f, 6.2f, 4.7f), Out(14.4f, 9.5f, 5.3f), Out(14.8f, 14f, 4.6f), Out(14.7f, 20.6f, 5.4f) }, new[] { 0.3f, 0.27f, 0.24f, 0.2f }, 7, root, 0.14f, MoveSurface.Sound.Wood, true);
+        kit.Tube("bark", new[] { Out(10.2f, 6.4f, 4.5f), Out(11.2f, 10f, 4.3f), Out(12.2f, 14f, 4.9f), Out(12.6f, 20.6f, 5.8f) }, new[] { 0.28f, 0.26f, 0.24f, 0.2f }, 7, root, 0.14f, MoveSurface.Sound.Wood, true);
+        kit.Tube("bark", new[] { Out(6.3f, 6.4f, 4.6f), Out(5.6f, 10f, 5.4f), Out(5.2f, 15f, 5.1f), Out(5f, 20.6f, 5.7f) }, new[] { 0.28f, 0.26f, 0.24f, 0.2f }, 7, root, 0.14f, MoveSurface.Sound.Wood, true);
+    }
+
+    static void Climbing()
+    {
+        // Two tall cabinets close together: push off both sides to climb up
+        foreach (float across in new[] { -0.95f, 0.95f })
+        {
+            Color c = across < 0 ? coral : teal;
+            ShapeKit.Feel(kit.Box("metal", Out(6, 18.2f, 2.3f, across), Turn(6), new Vector3(0.7f, 4.6f, 2.4f), c, true, 0.08f), MoveSurface.Sound.Metal);
+            for (int y = 0; y < 4; y++) kit.Box("metal", Out(6, 16.96f, 0.8f + y * 1.05f, across), Turn(6), new Vector3(0.5f, 0.75f, 0.06f), kit.Vary(Color.Lerp(c, ivory, 0.35f), 0.1f), false, 0.02f);
+        }
+        // Grip pipes on the wall, up to a ledge under the ceiling
+        for (int i = 0; i < 9; i++)
+            ShapeKit.Feel(kit.Box("metal", Out(7, R - 0.32f, 0.9f + i * 0.55f, (i % 2 - 0.5f) * 1.0f), Turn(7), new Vector3(0.62f, 0.13f, 0.16f), mustard, true, 0.04f), MoveSurface.Sound.Metal, true);
+        ShapeKit.Feel(kit.Box("wood", Out(6.6f, 18.8f, 5.6f), Turn(6.6f), new Vector3(5f, 0.2f, 1.9f), crate), MoveSurface.Sound.Wood);
+
+        // A fallen slab with water running down it
+        Quaternion lean = Turn(10.2f) * Quaternion.Euler(-24, 0, 0);
+        GameObject wet = kit.Box("tile", Out(10.2f, 16.2f, 1.35f), lean, new Vector3(3.2f, 0.4f, 6.6f), Color.Lerp(teal, sky, 0.25f), true, 0.08f);
+        ShapeKit.Feel(wet, MoveSurface.Sound.Stone, false, 1f, 0.7f);
+
+        // Crates, stacked as steps to the balcony's other end
+        void Crate(float side, float r, float y, float size, float turn, Color c)
+        {
+            Vector3 at = Out(side, r, y + size * 0.5f);
+            Quaternion q = Turn(side) * Quaternion.Euler(0, turn, 0);
+            ShapeKit.Feel(kit.Box("wood", at, q, Vector3.one * size, c, true, 0.05f), MoveSurface.Sound.Wood);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                kit.Box("wood", at + q * new Vector3(0, s * size * 0.41f, 0), q, new Vector3(size * 1.04f, size * 0.13f, size * 1.04f), c * 0.75f, false, 0.02f);
+                foreach (float x in new[] { -0.45f, 0.45f }) kit.Box("wood", at + q * new Vector3(x * size, 0, s * size * 0.45f), q, new Vector3(size * 0.14f, size * 0.7f, size * 0.14f), c * 0.75f, false, 0.02f);
+            }
+        }
+        Crate(12.35f, 14.2f, 0, 1.0f, 12, crate); Crate(12.65f, 16.2f, 0, 1.5f, -8, kit.Vary(crate, 0.1f)); Crate(12.65f, 16.2f, 1.5f, 0.9f, 20, coral);
+        Crate(2.9f, 11.8f, 0, 1.2f, 25, crate); Crate(3.25f, 12.6f, 0, 0.8f, -15, teal);
+        Crate(15.2f, 11.6f, 0, 1.1f, 8, crate); Crate(9f, 17.4f, 0, 1.1f, 30, crate); Crate(9.25f, 18.3f, 0, 0.8f, 4, mustard);
+    }
+
+    // A storeroom with weak walls that Tonne can smash. The walls line up with the world, because broken blocks do too.
+    static void Storeroom()
+    {
+        void Solid(Vector3 at, Vector3 size, Color c) => ShapeKit.Feel(kit.Box("wall", at, Quaternion.identity, size, c, true, 0.05f), MoveSurface.Sound.Stone);
+        Solid(new Vector3(-16.6f, 1.3f, 2.4f), new Vector3(5.4f, 2.6f, 0.3f), cream);
+        Solid(new Vector3(-17.7f, 1.3f, -2.4f), new Vector3(3.2f, 2.6f, 0.3f), cream);
+        Solid(new Vector3(-13.9f, 1.3f, 1.95f), new Vector3(0.35f, 2.6f, 1.2f), teal);
+        Solid(new Vector3(-13.9f, 1.3f, -2.2f), new Vector3(0.35f, 2.6f, 0.7f), teal);
+        ShapeKit.Feel(kit.Box("wood", new Vector3(-16.7f, 2.72f, 0), Quaternion.identity, new Vector3(6.2f, 0.24f, 5.4f), crate * 0.8f), MoveSurface.Sound.Wood);
+        Material weak = GymBuilder.Mat("Brick", new Color(0.80f, 0.42f, 0.30f));
+        weak.SetTexture("_BaseMap", Bricks());
+        GymBuilder.Weak(new Vector3(-13.9f, 1.3f, 0.0f), new Vector3(0.3f, 2.6f, 2.7f), weak);
+        // The doorway is the gap on the south side
+        for (int i = 0; i < 3; i++)
+            kit.Box("metal", new Vector3(-18.6f, 0.5f + i * 0.75f, 0), Quaternion.identity, new Vector3(0.9f, 0.08f, 3.8f), steel, i < 2, 0.02f);
+        for (int i = 0; i < 7; i++)
+            kit.Box("wood", new Vector3(-18.6f, 0.72f + i % 2 * 0.75f, -1.6f + i * 0.5f), Quaternion.Euler(0, i * 23, 0), Vector3.one * kit.Rand(0.26f, 0.36f), i % 3 == 0 ? coral : i % 3 == 1 ? mustard : teal, false, 0.03f);
+    }
+
+    // ---- Dressing ----
+
+    static void Furniture()
+    {
+        // Lockers near the start
+        for (int i = 0; i < 5; i++)
+        {
+            Color c = i == 3 ? coral : kit.Vary(teal, 0.1f);
+            if (i == 0) Slab("Lockers", Out(9.6f, 19.4f, 0.95f), new Vector3(3.1f, 1.9f, 0.8f), Turn(9.6f));
+            Vector3 L(float y, float forward) => Out(9.6f, 19.4f - forward, y, (i - 2) * 0.62f);
+            kit.Box("metal", L(0.95f, 0f), Turn(9.6f), new Vector3(0.6f, 1.9f, 0.8f), c, false, 0.03f);
+            kit.Box("metal", L(0.95f, 0.41f), Turn(9.6f), new Vector3(0.5f, 1.74f, 0.04f), Color.Lerp(c, ivory, 0.18f), false, 0.015f);
+            for (int v = 0; v < 3; v++) kit.Box("metal", L(1.55f + v * 0.08f, 0.44f), Turn(9.6f), new Vector3(0.3f, 0.025f, 0.02f), steel * 0.4f, false, 0.005f);
+            kit.Box("metal", L(0.95f, 0.45f) + Turn(9.6f) * new Vector3(0.17f, 0, 0), Turn(9.6f), new Vector3(0.04f, 0.16f, 0.05f), mustard, false, 0.01f);
+        }
+        // Benches
+        foreach (float s in new[] { 14.9f, 0.5f })
+        {
+            ShapeKit.Feel(kit.Box("wood", Out(s, 8.9f, 0.42f), Turn(s), new Vector3(2.2f, 0.12f, 0.6f), crate), MoveSurface.Sound.Wood);
+            foreach (float x in new[] { -0.85f, 0.85f }) kit.Box("metal", Out(s, 8.9f, 0.18f, x), Turn(s), new Vector3(0.14f, 0.36f, 0.5f), steel);
+        }
+        // Cable drums
+        foreach (Vector3 at in new[] { Out(5.2f, 11.5f, 0), Out(11.2f, 12.4f, 0) })
+        {
+            GameObject drum = kit.Spin("wood", at, Quaternion.identity, new[] { new Vector2(0.01f, 0), new Vector2(0.75f, 0), new Vector2(0.75f, 0.12f), new Vector2(0.42f, 0.13f), new Vector2(0.42f, 0.72f), new Vector2(0.75f, 0.73f), new Vector2(0.75f, 0.85f), new Vector2(0.01f, 0.85f) }, 12, k => k == 3 ? coral : kit.Vary(crate, 0.08f));
+            ShapeKit.Feel(drum, MoveSurface.Sound.Wood);
+        }
+        // Pipes round the top of the walls
+        for (int s = 0; s < Sides; s++)
+        {
+            Vector3 a = Corner(s - 1, R - 0.35f), b = Corner(s, R - 0.35f);
+            for (int p = 0; p < 2; p++)
+                kit.Tube("metal", new[] { a + Vector3.up * (6.5f + p * 0.42f), b + Vector3.up * (6.5f + p * 0.42f) }, new[] { 0.16f - p * 0.05f, 0.16f - p * 0.05f }, 7, p == 0 ? rust : teal, 0f, MoveSurface.Sound.Metal, true, 1);
+            kit.Box("metal", (a + b) * 0.5f + Vector3.up * 6.7f, Turn(s), new Vector3(0.16f, 0.95f, 0.46f), steel, false);
+        }
+        // A proper case for the online board, open at the front
+        void Case(Vector3 at, Vector3 size, Color c) => kit.Box("metal", new Vector3(3.4f, 0, -6.5f) + Quaternion.Euler(0, 90, 0) * at, Quaternion.Euler(0, 90, 0), size, c, false, 0.025f);
+        Case(new Vector3(0, 0.86f, 0.16f), new Vector3(1.96f, 1.72f, 0.16f), teal);
+        foreach (float x in new[] { -0.95f, 0.95f }) Case(new Vector3(x, 0.9f, 0.08f), new Vector3(0.12f, 1.8f, 0.26f), mustard);
+        Case(new Vector3(0, 1.72f, 0.08f), new Vector3(2.02f, 0.14f, 0.28f), mustard);
+        Case(new Vector3(0, 0.06f, 0.12f), new Vector3(2.1f, 0.12f, 0.5f), steel);
+        Case(new Vector3(0.7f, 1.95f, 0.14f), new Vector3(0.05f, 0.4f, 0.05f), steel);
+        kit.Box("glow", new Vector3(3.4f, 0, -6.5f) + Quaternion.Euler(0, 90, 0) * new Vector3(0.7f, 2.18f, 0.14f), Quaternion.identity, Vector3.one * 0.12f, ShapeKit.Glow(coral), false, 0.03f);
+        // The hanging sign's board
+        kit.Box("metal", new Vector3(0, 5.75f, 12.2f), Quaternion.identity, new Vector3(8.4f, 2.3f, 0.2f), teal * 0.55f, true, 0.06f);
+        kit.Box("metal", new Vector3(0, 4.56f, 12.15f), Quaternion.identity, new Vector3(8.5f, 0.12f, 0.34f), mustard, false);
+        kit.Box("metal", new Vector3(0, 6.94f, 12.15f), Quaternion.identity, new Vector3(8.5f, 0.12f, 0.34f), mustard, false);
+    }
+
+    static void Plants()
+    {
+        // Bouncy mushrooms
+        void Mushroom(Vector3 at, float size, float lean)
+        {
+            Quaternion q = Quaternion.Euler(lean, kit.Rand(0, 360), 0);
+            kit.Spin("leaf", at, q, new[] { new Vector2(0.34f, -0.1f), new Vector2(0.24f, 0.25f), new Vector2(0.2f, 0.62f), new Vector2(0.26f, 0.85f) }.Scaled(size), 8, k => ivory, 0.05f);
+            GameObject cap = kit.Spin("leaf", at, q, new[] { new Vector2(0.2f, 0.72f), new Vector2(0.9f, 0.62f), new Vector2(1f, 0.74f), new Vector2(0.84f, 1.0f), new Vector2(0.48f, 1.18f), new Vector2(0.02f, 1.24f) }.Scaled(size), 11, k => k == 0 ? ivory * 0.9f : kit.Rand(0, 1) < 0.1f ? ivory : kit.Vary(coral, 0.08f), 0.03f);
+            ShapeKit.Feel(cap, MoveSurface.Sound.Soft, false, 1.5f);
+        }
+        Mushroom(Out(4.3f, 7.3f, 0), 0.8f, 5); Mushroom(Out(4.75f, 8.9f, 0), 1.25f, -4); Mushroom(Out(4.2f, 10.2f, 0), 0.55f, 8);
+        Mushroom(Out(12.6f, 8.6f, 0), 1.1f, 6); Mushroom(Out(13.1f, 7.4f, 0), 0.6f, -7);
+        Mushroom(Out(15.6f, 14f, 0), 1.0f, 4); Mushroom(Out(10.9f, 18f, 0), 1.2f, 3); Mushroom(Out(7.6f, 13.6f, 0), 0.9f, -5);
+
+        // Moss under the open shaft, and in patches where the roots come down
+        void Mound(Vector3 at, float wide, float tall)
+        {
+            GameObject body = kit.Spin("leaf", at, Quaternion.Euler(0, kit.Rand(0, 360), 0), new[] { new Vector2(wide, -0.05f), new Vector2(wide * 0.82f, tall * 0.45f), new Vector2(wide * 0.45f, tall * 0.9f), new Vector2(0.02f, tall) }, 11, k => kit.Vary(moss, 0.14f), 0.1f);
+            ShapeKit.Feel(body, MoveSurface.Sound.Soft);
+        }
+        Mound(new Vector3(0.4f, 0, 0.6f), 2.3f, 0.5f); Mound(new Vector3(-1.8f, 0, -0.8f), 1.2f, 0.28f); Mound(new Vector3(2.4f, 0, -1.2f), 0.9f, 0.22f);
+        foreach (float land in new[] { 38f, 97f, 142f, 231f, 303f })
+        {
+            Vector3 at = Quaternion.Euler(0, land + 6f, 0) * new Vector3(0, 0, 11.6f);
+            Mound(at, kit.Rand(1.0f, 1.6f), 0.2f);
+            for (int i = 0; i < 5; i++) Tuft(at + Flat(1.7f), kit.Rand(0.35f, 0.7f));
+        }
+        for (int i = 0; i < 16; i++) Tuft(new Vector3(0, 0, 0) + Flat(3.6f), kit.Rand(0.3f, 0.75f));
+        for (int i = 0; i < 26; i++) Tuft(Out(kit.Rand(0, 16), kit.Rand(18.6f, 19.5f), 0), kit.Rand(0.25f, 0.6f));
+
+        // Leaves in the shaft and along the high roots
+        for (int i = 0; i < 26; i++)
+        {
+            float y = kit.Rand(8.6f, 24f);
+            float side = kit.Rand(0, 16);
+            for (int k = 0; k < 4; k++) Bush(Out(side + kit.Rand(-0.5f, 0.5f), 4.45f, y + kit.Rand(-0.5f, 0.5f)), kit.Rand(0.3f, 0.75f));
+        }
+        for (int s = 0; s < Sides; s++) if (kit.Rand(0, 1) < 0.7f) Vine(Out(s + kit.Rand(-0.3f, 0.3f), Hole - 0.1f, Roof - 0.05f), kit.Rand(0.7f, 2.2f));
+        for (int i = 0; i < 12; i++) Vine(Out(kit.Rand(0, 16), kit.Rand(8f, 19f), Roof - 0.02f), kit.Rand(0.5f, 1.4f));
+        for (int i = -3; i <= 3; i++) if (i != 0) Vine(Out(i + kit.Rand(-0.3f, 0.3f), DeckIn - 0.1f, Deck - 0.3f), kit.Rand(0.4f, 1.1f));
+    }
+
+    static Vector3 Flat(float r) { float a = kit.Rand(0, 6.283f), d = Mathf.Sqrt(kit.Rand(0, 1)) * r; return new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d); }
+
+    // A fan of thick leaves
+    static void Tuft(Vector3 at, float size)
+    {
+        int blades = 6;
+        for (int i = 0; i < blades; i++)
+        {
+            Quaternion q = Quaternion.Euler(0, i * 360f / blades + kit.Rand(-20, 20), 0);
+            float lean = kit.Rand(0.35f, 0.8f) * size, wide = size * 0.13f;
+            Vector3 foot = at + q * new Vector3(0, 0, 0.03f), mid = at + q * new Vector3(0, size * 0.65f, lean * 0.5f), tip = at + q * new Vector3(0, size * 0.85f, lean * 1.15f), side = q * Vector3.right * wide;
+            Color c = kit.Vary(Color.Lerp(leaf, moss, kit.Rand(0, 1)), 0.15f);
+            foreach (float face in new[] { 1f, -1f })
+            {
+                Vector3 up = q * new Vector3(0, 0.6f, -0.8f) * face;
+                kit.Quad("leaf", foot - side * 0.5f, foot + side * 0.5f, mid + side, mid - side, up, face > 0 ? c : c * 0.7f);
+                kit.Triangle("leaf", mid - side, mid + side, tip, up, face > 0 ? c * 1.1f : c * 0.7f);
+            }
+        }
+    }
+
+    static void Bush(Vector3 at, float size) => kit.Spin("leaf", at, Quaternion.Euler(kit.Rand(-20, 20), kit.Rand(0, 360), 0), new[] { new Vector2(0.05f, -0.5f), new Vector2(0.75f, -0.3f), new Vector2(1f, 0.05f), new Vector2(0.7f, 0.42f), new Vector2(0.05f, 0.6f) }.Scaled(size), 8, k => kit.Vary(leaf, 0.22f), 0.16f, false);
+
+    static void Vine(Vector3 at, float length)
+    {
+        kit.Tube("bark", new[] { at, at + new Vector3(kit.Rand(-0.1f, 0.1f), -length * 0.5f, kit.Rand(-0.1f, 0.1f)), at + new Vector3(0, -length, 0) }, new[] { 0.03f, 0.022f, 0.012f }, 4, leaf * 0.7f, 0f, MoveSurface.Sound.Soft, false, 2, false);
+        for (float d = 0.15f; d < length; d += 0.2f)
+        {
+            Quaternion q = Quaternion.Euler(0, d * 900f, 0);
+            Vector3 p = at + Vector3.down * d;
+            Color c = kit.Vary(leaf, 0.2f);
+            foreach (float face in new[] { 1f, -1f })
+                kit.Quad("leaf", p, p + q * new Vector3(0.08f, 0.0f, 0.09f), p + q * new Vector3(0, -0.07f, 0.2f), p + q * new Vector3(-0.08f, 0, 0.09f), Vector3.up * face, face > 0 ? c : c * 0.75f);
+        }
+    }
+
+    static void Lamps()
+    {
+        void Hang(Vector3 at, float drop)
+        {
+            Vector3 low = at - Vector3.up * drop;
+            kit.Box("metal", (at + low) * 0.5f, Quaternion.identity, new Vector3(0.04f, drop, 0.04f), steel * 0.4f, false, 0.01f);
+            kit.Spin("metal", low, Quaternion.identity, new[] { new Vector2(0.42f, -0.26f), new Vector2(0.40f, -0.2f), new Vector2(0.16f, 0f), new Vector2(0.08f, 0.1f), new Vector2(0.01f, 0.12f) }, 10, k => k < 2 ? mustard : teal, 0f, false);
+            kit.Spin("metal", low, Quaternion.identity, new[] { new Vector2(0.02f, -0.06f), new Vector2(0.40f, -0.24f) }, 10, k => ShapeKit.Glow(bulb), 0f, false);
+            kit.Spin("glow", low - Vector3.up * 0.2f, Quaternion.identity, new[] { new Vector2(0.01f, -0.16f), new Vector2(0.12f, -0.1f), new Vector2(0.14f, 0f), new Vector2(0.05f, 0.1f) }, 8, k => ShapeKit.Glow(bulb), 0f, false);
+            kit.lamps.Add(new ShapeKit.Lamp { at = low - Vector3.up * 0.4f, colour = new Color(3.4f, 2.1f, 0.95f), reach = 2.6f });
+        }
+        // Leaves where the high roots go into the wall
+        foreach (Vector3 at in new[] { Out(2.5f, 19.8f, 5.6f), Out(14.7f, 19.8f, 5.4f), Out(12.6f, 19.8f, 5.75f), Out(5f, 19.8f, 5.65f) })
+            for (int i = 0; i < 3; i++) Bush(at + Flat(0.45f) + Vector3.up * kit.Rand(-0.3f, 0.3f), kit.Rand(0.35f, 0.6f));
+        foreach (float s in new[] { 5.2f, 7f, 8.7f, 10.6f, 12.1f }) Hang(Out(s, 14.6f, Roof), 1.9f);
+        foreach (float s in new[] { -2.5f, 0.4f, 2.6f }) Hang(Out(s, 17.4f, Roof), 1.3f);
+        foreach (float s in new[] { -2.6f, -0.6f, 1.5f }) Hang(Out(s, 17.2f, Deck - 0.3f), 0.35f);
+        Hang(new Vector3(-16.4f, 2.6f, 0), 0.25f);
+        // One lamp over the board where you start
+        Hang(new Vector3(3.0f, Roof, -7.4f), 3.9f);
+    }
+
+    // ---- Materials, air and people ----
+
+    static Material Surface(string name)
+    {
+        string path = Folder + "/" + name + ".mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (!material)
+        {
+            material = new Material(Shader.Find("VR Game/Baked"));
+            AssetDatabase.CreateAsset(material, path);
+        }
+        material.SetTexture("_Detail", Detail(name));
+        material.SetTextureScale("_Detail", Vector2.one * (name == "bark" ? 0.8f : 0.5f));
+        material.SetFloat("_Strength", name == "glow" ? 0f : name == "leaf" ? 0.35f : name == "metal" ? 0.4f : 0.6f);
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    // Smooth random numbers that repeat after a whole number of cells, so the picture has no seams.
+    static float Cloud(float x, float y, int cellsX, int cellsY, int seed)
+    {
+        x *= cellsX; y *= cellsY;
+        int ix = Mathf.FloorToInt(x), iy = Mathf.FloorToInt(y);
+        float fx = Mathf.SmoothStep(0, 1, x - ix), fy = Mathf.SmoothStep(0, 1, y - iy);
+        float At(int a, int b)
+        {
+            unchecked
+            {
+                uint h = (uint)(((a % cellsX + cellsX) % cellsX) * 374761393 + ((b % cellsY + cellsY) % cellsY) * 668265263 + seed * 1274126177);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                return ((h ^ (h >> 16)) & 0xffff) / 65535f;
+            }
+        }
+        return Mathf.Lerp(Mathf.Lerp(At(ix, iy), At(ix + 1, iy), fx), Mathf.Lerp(At(ix, iy + 1), At(ix + 1, iy + 1), fx), fy);
+    }
+
+    static Texture2D Detail(string name)
+    {
+        const int n = 256;
+        return Picture(Folder + "/" + name + " detail.asset", n, (x, y) =>
+        {
+            float big = Cloud(x, y, 4, 4, 1), mid = Cloud(x, y, 12, 12, 2), fine = Cloud(x, y, 60, 60, 3);
+            float v;
+            switch (name)
+            {
+                case "bark": v = 0.3f + 0.35f * Cloud(x, y, 22, 3, 4) + 0.2f * Cloud(x, y, 48, 8, 5) + 0.15f * fine; break;
+                case "wood": v = 0.36f + 0.2f * Cloud(x, y, 3, 40, 6) + 0.1f * fine + 0.1f * big; if (y * 4f % 1f < 0.035f) v *= 0.55f; break;
+                case "tile": v = 0.38f + 0.12f * big + 0.1f * mid + 0.1f * fine; break;
+                case "metal": v = 0.36f + 0.16f * Cloud(x, y, 6, 50, 7) + 0.14f * mid; if (mid * big > 0.52f) v *= 0.7f; break;
+                case "leaf": v = 0.35f + 0.18f * mid + 0.14f * fine; break;
+                default: v = 0.34f + 0.16f * big + 0.12f * mid + 0.1f * fine; if (Cloud(x, y, 26, 26, 8) > 0.86f) v *= 0.72f; break;
+            }
+            return v;
+        });
+    }
+
+    static Texture2D Bricks() => Picture(Folder + "/bricks.asset", 256, (x, y) =>
+    {
+        float row = Mathf.Floor(y * 6f), across = (x * 3f + (row % 2) * 0.5f) % 1f, up = y * 6f % 1f;
+        if (across < 0.05f || up < 0.09f) return 0.42f;
+        return 0.72f + 0.2f * Cloud(x, y, 6, 12, 9) + 0.1f * Cloud(x, y, 50, 50, 10);
+    }, TextureFormat.RGBA32);
+
+    static Texture2D Picture(string path, int n, System.Func<float, float, float> paint, TextureFormat format = TextureFormat.R8)
+    {
+        var picture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        if (picture) return picture;
+        picture = new Texture2D(n, n, format, true, true) { name = System.IO.Path.GetFileNameWithoutExtension(path), wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+        var pixels = new Color[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float v = paint((x + 0.5f) / n, (y + 0.5f) / n);
+                pixels[y * n + x] = new Color(v, v, v, 1f);
+            }
+        picture.SetPixels(pixels);
+        picture.Apply(true);
+        AssetDatabase.CreateAsset(picture, path);
+        return picture;
+    }
+
+    static Material GlowMaterial(string name, float soft)
+    {
+        string path = Folder + "/" + name + ".mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material) return material;
+        material = new Material(Shader.Find("VR Game/Glow"));
+        material.SetFloat("_SoftEdges", soft);
+        AssetDatabase.CreateAsset(material, path);
+        return material;
+    }
+
+    // Daylight you can see, and dust floating in it
+    static void Air(Transform room)
+    {
+        const string path = "Assets/Levels/Daylight.asset";
+        AssetDatabase.DeleteAsset(path);
+        const int around = 24;
+        var at = new System.Collections.Generic.List<Vector3>(); var colour = new System.Collections.Generic.List<Color>(); var uv = new System.Collections.Generic.List<Vector2>(); var triangles = new System.Collections.Generic.List<int>();
+        for (int layer = 0; layer < 3; layer++)
+            for (int i = 0; i <= around; i++)
+            {
+                float a = 2f * Mathf.PI * i / around, r = 1.4f + layer * 1.05f, streak = 0.55f + 0.45f * Mathf.PerlinNoise(Mathf.Cos(a) * 2.3f + layer * 7 + 9, Mathf.Sin(a) * 2.3f + 9);
+                foreach (float y in new[] { 0.1f, 9f, 25f })
+                {
+                    float spread = Mathf.Lerp(1.2f, 0.95f, y / 25f);
+                    at.Add(new Vector3(Mathf.Cos(a) * r * spread, y, Mathf.Sin(a) * r * spread));
+                    colour.Add(new Color(0.85f, 1f, 0.92f, (y < 1f ? 0f : y < 10f ? 0.08f : 0.10f) * streak));
+                    uv.Add(Vector2.one * 0.5f);
+                }
+                if (i == around) continue;
+                int k = layer * (around + 1) * 3 + i * 3;
+                for (int h = 0; h < 2; h++) triangles.AddRange(new[] { k + h, k + h + 1, k + h + 4, k + h, k + h + 4, k + h + 3 });
+            }
+        var mesh = new Mesh { name = "Daylight" };
+        mesh.SetVertices(at); mesh.SetColors(colour); mesh.SetUVs(0, uv); mesh.SetTriangles(triangles, 0);
+        AssetDatabase.CreateAsset(mesh, path);
+        var shown = new GameObject("Daylight", typeof(MeshFilter), typeof(MeshRenderer));
+        shown.transform.SetParent(room, false);
+        mesh.RecalculateNormals();
+        shown.GetComponent<MeshFilter>().sharedMesh = mesh;
+        var look = shown.GetComponent<MeshRenderer>();
+        look.sharedMaterial = GlowMaterial("Daylight", 1f);
+        look.shadowCastingMode = ShadowCastingMode.Off;
+
+        var dust = new GameObject("Dust").AddComponent<ParticleSystem>();
+        dust.transform.SetParent(room, false);
+        dust.transform.position = new Vector3(0, 4, 0);
+        var main = dust.main;
+        main.startLifetime = 14f;
+        main.startSpeed = 0f;
+        main.startSize = new ParticleSystem.MinMaxCurve(0.015f, 0.05f);
+        main.startColor = new Color(1f, 0.96f, 0.8f, 0.5f);
+        main.maxParticles = 140;
+        main.prewarm = true;
+        var emission = dust.emission;
+        emission.rateOverTime = 10f;
+        var shape = dust.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(18, 8, 18);
+        var drift = dust.noise;
+        drift.enabled = true;
+        drift.strength = 0.12f;
+        drift.frequency = 0.3f;
+        var fade = dust.colorOverLifetime;
+        fade.enabled = true;
+        var g = new Gradient();
+        g.SetKeys(new[] { new GradientColorKey(Color.white, 0f) }, new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.3f), new GradientAlphaKey(0f, 1f) });
+        fade.color = g;
+        dust.GetComponent<ParticleSystemRenderer>().sharedMaterial = GlowMaterial("Air", 0f);
+    }
+
+    static void Scenery()
+    {
+        // For people and monsters only; the map's own light is already in it
+        var sun = new GameObject("Daylight For People").AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.color = new Color(1f, 0.95f, 0.84f);
+        sun.intensity = 1.15f;
+        sun.shadows = LightShadows.Hard;
+        sun.shadowStrength = 0.8f;
+        sun.transform.rotation = Quaternion.Euler(74, -35, 0);
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.52f, 0.62f, 0.64f);
+        RenderSettings.ambientEquatorColor = new Color(0.44f, 0.42f, 0.38f);
+        RenderSettings.ambientGroundColor = new Color(0.26f, 0.21f, 0.17f);
+        RenderSettings.skybox = null;
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Linear;
+        RenderSettings.fogColor = haze.gamma;
+        RenderSettings.fogStartDistance = 9f;
+        RenderSettings.fogEndDistance = 75f;
+
+        GymBuilder.Player(GymBuilder.Mat("Glove", new Color(0.90f, 0.45f, 0.20f)));
+        var picker = Object.FindAnyObjectByType<MonsterPicker>();
+        picker.body.head.GetComponent<Camera>().backgroundColor = haze.gamma;
+        TextMesh sign = picker.sign;
+        sign.transform.position = new Vector3(0, 5.75f, 12.05f);
+        sign.characterSize = 0.05f;
+        sign.color = new Color(0.95f, 0.90f, 0.78f, 1f);
+        sign.gameObject.AddComponent<SolidText>().material = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Gym/Text.mat");
+        var hands = picker.gameObject.AddComponent<HandSounds>();
+        hands.body = picker.body;
+        hands.picker = picker;
+        hands.dust = GlowMaterial("Air", 0f);
+        new GameObject("Ambience").AddComponent<Ambience>();
+    }
+
+    static void Slab(string name, Vector3 at, Vector3 size, Quaternion? turn = null)
+    {
+        var body = new GameObject(name) { isStatic = true };
+        body.transform.SetParent(GameObject.Find("Room").transform, false);
+        body.transform.SetPositionAndRotation(at, turn ?? Quaternion.identity);
+        body.AddComponent<BoxCollider>().size = size;
+    }
+
+    static Vector2[] Scaled(this Vector2[] outline, float by)
+    {
+        for (int i = 0; i < outline.Length; i++) outline[i] *= by;
+        return outline;
+    }
+}

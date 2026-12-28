@@ -58,6 +58,7 @@ public class NetPlayer : NetworkBehaviour
         Mine = this;
         Monster.Heard += Send;
         tonne.Slammed += SendSlam;
+        HandSounds.Tapped += SendTap;
         catches.OnValueChanged += CaughtSomeone;
     }
 
@@ -68,6 +69,7 @@ public class NetPlayer : NetworkBehaviour
         Mine = null;
         Monster.Heard -= Send;
         tonne.Slammed -= SendSlam;
+        HandSounds.Tapped -= SendTap;
         catches.OnValueChanged -= CaughtSomeone;
     }
 
@@ -134,6 +136,8 @@ public class NetPlayer : NetworkBehaviour
 
     void Send(Monster from, int clip, float volume, float pitch) => HeardRpc((byte)System.Array.IndexOf(picker.monsters, from), (byte)clip, volume, pitch);
 
+    void SendTap(bool leftHand, int kind, float loud) => TapRpc(leftHand, (byte)kind, loud);
+
     void SendSlam(Vector3 at, Vector3 ground) => SlamRpc(at, ground);
 
     // ---- Everyone else's copy ----
@@ -160,6 +164,14 @@ public class NetPlayer : NetworkBehaviour
         if (from >= picker.monsters.Length) return;
         voice.pitch = pitch;
         voice.PlayOneShot(picker.monsters[from].Clip(clip), volume);
+    }
+
+    [Rpc(SendTo.NotMe, Delivery = RpcDelivery.Unreliable)]
+    void TapRpc(bool leftHand, byte kind, float loud)
+    {
+        if (kind >= HandSounds.Clips.Length) return;
+        voice.pitch = leftHand ? 0.96f : 1.04f;
+        voice.PlayOneShot(HandSounds.Clips[kind], 0.15f + 0.6f * Mathf.Clamp01(loud));
     }
 
     [Rpc(SendTo.NotMe)]
@@ -208,6 +220,7 @@ public class NetPlayer : NetworkBehaviour
             for (int z = -2; z <= 2; z++)
             {
                 var place = new Vector3(x * 8f, 1.2f, z * 8f);
+                if (!Place.Inside(place)) continue;
                 if (Physics.CheckSphere(place, 0.6f, Rig.world, QueryTriggerInteraction.Ignore)) continue;
                 float nearest = 99f;
                 foreach (NetPlayer other in All)
