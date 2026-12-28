@@ -80,6 +80,14 @@ public static class GymBuilder
         Box("Beam 1", new Vector3(-2, 3.4f, 6), new Vector3(20, 0.4f, 0.8f), block);
         Box("Beam 2", new Vector3(-2, 3.4f, -1), new Vector3(0.8f, 0.4f, 13.2f), block);
 
+        // A hut with one door. The pink walls are weak: Tonne can smash its way in.
+        Material weak = Mat("Weak", new Color(0.78f, 0.50f, 0.50f));
+        Box("Hut Back", new Vector3(-14.5f, 1.3f, -18), new Vector3(6, 2.6f, 0.3f), wall);
+        Box("Hut Side", new Vector3(-17.35f, 1.3f, -15.5f), new Vector3(0.3f, 2.6f, 4.7f), wall);
+        Box("Hut Front", new Vector3(-16.1f, 1.3f, -13), new Vector3(2.8f, 2.6f, 0.3f), wall);
+        Weak(new Vector3(-12.35f, 1.3f, -13), new Vector3(1.7f, 2.6f, 0.3f), weak);
+        Weak(new Vector3(-11.65f, 1.3f, -15.5f), new Vector3(0.3f, 2.6f, 4.7f), weak);
+
         var sun = new GameObject("Light").AddComponent<Light>();
         sun.type = LightType.Directional;
         sun.intensity = 1.1f;
@@ -137,9 +145,19 @@ public static class GymBuilder
         gutter.body = body;
         gutter.arms = 1.5f;
         gutter.look = Look<GutterLook>("Gutter Body", rig.transform, body.head, body.left.visual, body.right.visual, wire, eye, true);
+        Material stone = Mat("Stone", new Color(0.46f, 0.44f, 0.42f)), iron = Mat("Iron", new Color(0.20f, 0.13f, 0.11f));
+        stone.SetTexture("_BaseMap", null);
+        iron.SetTexture("_BaseMap", null);
+        ShockwaveMaterial();
+        var tonne = rig.AddComponent<Tonne>();
+        tonne.body = body;
+        tonne.arms = 1.6f;
+        var tonneLook = Look<TonneLook>("Tonne Body", rig.transform, body.head, body.left.visual, body.right.visual, stone, eye, true);
+        tonneLook.iron = iron;
+        tonne.look = tonneLook;
         var picker = rig.AddComponent<MonsterPicker>();
         picker.body = body;
-        picker.monsters = new Monster[] { lope, gutter };
+        picker.monsters = new Monster[] { lope, gutter, tonne };
 
         var twin = new GameObject("Reflection").AddComponent<MirrorTwin>();
         twin.picker = picker;
@@ -147,10 +165,13 @@ public static class GymBuilder
         twin.head = Child(twin.transform, "Head");
         twin.left = Child(twin.transform, "Left");
         twin.right = Child(twin.transform, "Right");
+        var tonneTwin = Look<TonneLook>("Tonne Reflection", twin.transform, twin.head, twin.left, twin.right, stone, eye, false);
+        tonneTwin.iron = iron;
         twin.looks = new RodBody[]
         {
             Look<LopeLook>("Lope Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false),
-            Look<GutterLook>("Gutter Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false)
+            Look<GutterLook>("Gutter Reflection", twin.transform, twin.head, twin.left, twin.right, wire, eye, false),
+            tonneTwin
         };
 
         var sign = new GameObject("Sign").AddComponent<TextMesh>();
@@ -208,6 +229,25 @@ public static class GymBuilder
         ball.transform.position = hand.tracked.position;
         ball.GetComponent<Renderer>().sharedMaterial = glove;
         hand.visual = ball.transform;
+    }
+
+    static void Weak(Vector3 at, Vector3 size, Material material)
+    {
+        GameObject box = Box("Weak Wall", at, size, material);
+        box.isStatic = false;
+        box.AddComponent<WeakWall>();
+    }
+
+    // Loaded by name while playing, because the rings are made in code.
+    static void ShockwaveMaterial()
+    {
+        const string path = "Assets/Resources/Shockwave.mat";
+        if (!AssetDatabase.IsValidFolder("Assets/Resources")) AssetDatabase.CreateFolder("Assets", "Resources");
+        if (AssetDatabase.LoadAssetAtPath<Material>(path)) return;
+        var material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+        material.SetColor("_BaseColor", new Color(0.92f, 0.86f, 0.74f));
+        material.SetFloat("_Cull", 0f);
+        AssetDatabase.CreateAsset(material, path);
     }
 
     static GameObject Box(string name, Vector3 at, Vector3 size, Material material)

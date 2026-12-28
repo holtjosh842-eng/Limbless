@@ -51,6 +51,9 @@ public class ArmLocomotion : MonoBehaviour
     /// <summary>Lets the grip button hold on to every surface, not only climbing holds.</summary>
     [NonSerialized] public bool gripAnything;
 
+    /// <summary>Too heavy to jump or to hold on to anything.</summary>
+    [NonSerialized] public bool heavy;
+
     public Vector3 Velocity { get; private set; }
     public bool Grounded { get; private set; }
 
@@ -105,7 +108,11 @@ public class ArmLocomotion : MonoBehaviour
         }
         else
         {
-            if (wasTouching) Velocity = Vector3.ClampMagnitude(AverageVelocity() * (jumpMultiplier * surfaceJump), maxJumpSpeed);
+            if (wasTouching)
+            {
+                Velocity = Vector3.ClampMagnitude(AverageVelocity() * (jumpMultiplier * surfaceJump), maxJumpSpeed);
+                if (heavy && Velocity.y > 0f) Velocity = new Vector3(Velocity.x, 0f, Velocity.z);
+            }
             Velocity += Vector3.down * (gravity * dt);
             move = Velocity * dt;
         }
@@ -206,7 +213,7 @@ public class ArmLocomotion : MonoBehaviour
         {
             float away = Vector3.Dot(delta, hand.normal);
             float along = (delta - hand.normal * away).magnitude;
-            bool climbing = hand.gripHeld && (gripAnything || (hand.surface && hand.surface.grabbable));
+            bool climbing = hand.gripHeld && !heavy && (gripAnything || (hand.surface && hand.surface.grabbable));
             if (climbing || away <= along * holdAngle + 0.0005f)
             {
                 holding = true;

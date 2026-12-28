@@ -3,6 +3,8 @@ using UnityEngine;
 /// <summary>A practice survivor. Strolls about, runs from the monster, trips when tired, and drops through the floor with a silly noise when caught.</summary>
 public class Runner : MonoBehaviour
 {
+    public static readonly System.Collections.Generic.List<Runner> All = new System.Collections.Generic.List<Runner>();
+
     public MonsterPicker picker;
     public Material suit, skin, glove;
     public float strollSpeed = 1.4f, runSpeed = 4.1f, scareDistance = 7f, catchDistance = 0.95f;
@@ -10,10 +12,22 @@ public class Runner : MonoBehaviour
     public float roomHalf = 18.5f;
 
     Vector3 heading = Vector3.forward;
-    float think, step, falling = -1f, tired, tripping;
+    float think, step, falling = -1f, tired, tripping, floored;
+
+    /// <summary>Lying on the floor after a slam.</summary>
+    public bool Down => floored > 0f;
     AudioSource voice;
     AudioClip whistle;
     Transform footL, footR, handL, handR;
+
+    void OnEnable() => All.Add(this);
+    void OnDisable() => All.Remove(this);
+
+    /// <summary>Knocks it over for a while.</summary>
+    public void Knock(float seconds)
+    {
+        if (falling < 0f) floored = seconds;
+    }
 
     void Start()
     {
@@ -50,9 +64,10 @@ public class Runner : MonoBehaviour
         float height = Mathf.Abs(away.y + 0.8f);
         away.y = 0f;
         Monster monster = picker.Current;
-        bool scared = monster && !monster.Unseen && away.magnitude < scareDistance;
+        bool scared = monster && !monster.Unseen && away.magnitude < scareDistance * monster.Loudness;
 
         tripping -= dt;
+        floored -= dt;
         tired = scared ? tired + dt : Mathf.Max(0f, tired - dt);
         if (tired > stamina) { tired = 0f; tripping = trip; }
 
@@ -63,11 +78,11 @@ public class Runner : MonoBehaviour
             heading = Choose(scared ? away.normalized : Quaternion.Euler(0, Random.Range(-70f, 70f), 0) * heading, scared);
         }
 
-        float speed = scared ? tripping > 0f ? runSpeed * 0.35f : runSpeed : strollSpeed;
+        float speed = Down ? 0f : scared ? tripping > 0f ? runSpeed * 0.35f : runSpeed : strollSpeed;
         if (!Physics.SphereCast(transform.position + Vector3.up * 0.7f, 0.3f, heading, out _, speed * dt + 0.15f, 1, QueryTriggerInteraction.Ignore))
             transform.position += heading * (speed * dt);
         else think = 0f;
-        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(heading) * Quaternion.Euler(tripping > 0f ? 40f : 0f, 0f, 0f), dt * 10f);
+        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(heading) * Quaternion.Euler(Down ? 85f : tripping > 0f ? 40f : 0f, 0f, 0f), dt * 10f);
 
         step += dt * speed * 3.2f;
         float swing = Mathf.Sin(step) * (scared ? 0.26f : 0.13f);
@@ -105,6 +120,7 @@ public class Runner : MonoBehaviour
     void Catch()
     {
         falling = 0f;
+        floored = 0f;
         picker.Caught();
         voice.PlayOneShot(whistle);
     }
