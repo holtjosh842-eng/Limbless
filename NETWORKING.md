@@ -19,4 +19,6 @@ Not online yet: practice workers (switched off, real players replace them), voic
 
 Testing: scenario `Assets/Settings/PlayMode/TwoPlayers.asset` starts a second copy of the game. `CloneSetup` keeps that copy off the headset.
 
+**Quest build:** `Builds/VRGame.apk` (not in git), app id `com.vrgame.prototype`, made with the Android build target. Eye tracking and Unity diagnostics collection are switched off on purpose (under-13s); keep them off. Everyone in a room needs the same build.
+
 Checked on 2026-12-27 with two copies on one PC, both directly and through the relay with a code: both see the same positions, monsters, walls and catches; slams throw the other player; walls block catches; late joining, leaving and the host leaving work; smooth at 207 ms ping with 3% loss.
