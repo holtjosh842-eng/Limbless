@@ -1,3 +1,6 @@
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using Unity.Netcode.Transports.UTP;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -26,6 +29,7 @@ public static class GymBuilder
             wet = Mat("Wet", new Color(0.25f, 0.55f, 0.75f)), bounce = Mat("Bounce", new Color(0.70f, 0.35f, 0.65f)),
             glove = Mat("Glove", new Color(0.90f, 0.45f, 0.20f));
 
+        weakWalls = 0;
         new GameObject("Room");
         Box("Floor", new Vector3(0, -0.5f, 0), new Vector3(40, 1, 40), floor);
         Box("Wall N", new Vector3(0, 4, 20.5f), new Vector3(42, 10, 1), wall);
@@ -190,6 +194,7 @@ public static class GymBuilder
         sign.fontSize = 90;
         sign.characterSize = 0.09f;
         picker.sign = sign;
+        Network(picker, wire, rust, eye, concrete, core, suit, skin, glove);
 
         for (int i = 0; i < 3; i++)
         {
@@ -242,7 +247,90 @@ public static class GymBuilder
     {
         GameObject box = Box("Weak Wall", at, size, material);
         box.isStatic = false;
-        box.AddComponent<WeakWall>();
+        box.AddComponent<WeakWall>().id = weakWalls++;
+    }
+
+    static int weakWalls;
+
+    // The network manager, and the two things it can send to other players: a person, and the state of the room.
+    static void Network(MonsterPicker picker, Material wire, Material rust, Material eye, Material concrete, Material core, Material suit, Material skin, Material glove)
+    {
+        const string folder = "Assets/Prefabs";
+        if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder("Assets", "Prefabs");
+
+        var person = new GameObject("Net Player");
+        person.AddComponent<NetworkObject>();
+        var player = person.AddComponent<NetPlayer>();
+        player.head = Synced(person.transform, "Head");
+        player.left = Synced(person.transform, "Left");
+        player.right = Synced(person.transform, "Right");
+        var survivor = Look<SurvivorLook>("Survivor", person.transform, player.head, player.left, player.right, suit, wire, false);
+        survivor.suit = suit;
+        survivor.skin = skin;
+        survivor.glove = glove;
+        player.survivor = survivor;
+        var tonne = Look<TonneLook>("Tonne", person.transform, player.head, player.left, player.right, rust, eye, false);
+        tonne.concrete = concrete;
+        tonne.core = core;
+        tonne.hat = glove;
+        player.looks = new RodBody[]
+        {
+            Look<LopeLook>("Lope", person.transform, player.head, player.left, player.right, wire, eye, false),
+            Look<GutterLook>("Gutter", person.transform, player.head, player.left, player.right, wire, eye, false),
+            tonne
+        };
+        GameObject personPrefab = Prefab(person, folder + "/Net Player.prefab");
+
+        var room = new GameObject("Net Match");
+        room.AddComponent<NetworkObject>();
+        room.AddComponent<NetMatch>();
+        GameObject roomPrefab = Prefab(room, folder + "/Net Match.prefab");
+
+        const string listPath = folder + "/Network Prefabs.asset";
+        var list = AssetDatabase.LoadAssetAtPath<NetworkPrefabsList>(listPath);
+        if (!list)
+        {
+            list = ScriptableObject.CreateInstance<NetworkPrefabsList>();
+            AssetDatabase.CreateAsset(list, listPath);
+        }
+        foreach (GameObject prefab in new[] { personPrefab, roomPrefab })
+            if (!list.Contains(prefab)) list.Add(new NetworkPrefab { Prefab = prefab });
+        EditorUtility.SetDirty(list);
+
+        var manager = new GameObject("Network");
+        var transport = manager.AddComponent<UnityTransport>();
+        var network = manager.AddComponent<NetworkManager>();
+        network.NetworkConfig ??= new NetworkConfig();
+        network.NetworkConfig.NetworkTransport = transport;
+        network.NetworkConfig.PlayerPrefab = personPrefab;
+        network.NetworkConfig.ConnectionApproval = true;
+        network.NetworkConfig.EnableSceneManagement = false; // one room, and everyone already has it
+        network.NetworkConfig.TickRate = 30;
+        network.NetworkConfig.Prefabs.NetworkPrefabsLists.Clear();
+        network.NetworkConfig.Prefabs.NetworkPrefabsLists.Add(list);
+        var online = manager.AddComponent<Online>();
+        online.network = network;
+        online.picker = picker;
+        online.matchPrefab = roomPrefab;
+    }
+
+    static GameObject Prefab(GameObject source, string path)
+    {
+        GameObject prefab = PrefabUtility.SaveAsPrefabAsset(source, path);
+        Object.DestroyImmediate(source);
+        return prefab;
+    }
+
+    // A head or hand that its owner moves and everyone else sees.
+    static Transform Synced(Transform parent, string name)
+    {
+        Transform part = Child(parent, name);
+        var sync = part.gameObject.AddComponent<NetworkTransform>();
+        sync.AuthorityMode = NetworkTransform.AuthorityModes.Owner;
+        sync.SyncScaleX = sync.SyncScaleY = sync.SyncScaleZ = false;
+        sync.UseQuaternionSynchronization = true;
+        sync.UseUnreliableDeltas = true;
+        return part;
     }
 
     // Loaded by name while playing, because the rings are made in code.

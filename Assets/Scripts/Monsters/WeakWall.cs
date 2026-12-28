@@ -6,6 +6,7 @@ public class WeakWall : MonoBehaviour
 {
     public static readonly List<WeakWall> All = new List<WeakWall>();
 
+    [Tooltip("Different for each wall, from 0 to 30.")] public int id;
     public float returnAfter = 15f;
     public bool Broken { get; private set; }
 
@@ -69,15 +70,23 @@ public class WeakWall : MonoBehaviour
             }
         }
         // Never come back on top of someone.
-        if (age < returnAfter || Occupied()) return;
+        if (!NetMatch.IsGuest && age >= returnAfter && !Occupied()) Restore();
+    }
+
+    public void Restore()
+    {
+        if (!Broken) return;
         Broken = false;
         solid.enabled = shown.enabled = true;
+        foreach (Rigidbody block in blocks) block.gameObject.SetActive(false);
     }
 
     bool Occupied()
     {
         foreach (Runner runner in Runner.All)
             if (Distance(runner.transform.position + Vector3.up * 0.7f) < 0.8f) return true;
+        foreach (NetPlayer player in NetPlayer.All)
+            if (Distance(player.head.position) < 1.5f) return true;
         return Camera.main && Distance(Camera.main.transform.position) < 1.5f;
     }
 

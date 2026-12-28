@@ -39,9 +39,9 @@ public class Lope : Monster
     protected override void Awake()
     {
         base.Awake();
-        thud = Synth.Make("Thud", 0.16f, t => Mathf.Sin(2f * Mathf.PI * (52f * t + 2.2f * (1f - Mathf.Exp(-t * 40f)))) * Mathf.Exp(-t * 26f));
-        ready = Synth.Make("Ready", 0.25f, t => Mathf.Sin(2f * Mathf.PI * (180f + 500f * t) * t) * 0.35f * Mathf.Exp(-t * 8f));
-        leap = Synth.Make("Leap", 0.5f, t => (Mathf.PerlinNoise(t * 900f, 0f) - 0.5f) * 1.2f * Mathf.Sin(Mathf.PI * t / 0.5f));
+        thud = Make("Thud", 0.16f, t => Mathf.Sin(2f * Mathf.PI * (52f * t + 2.2f * (1f - Mathf.Exp(-t * 40f)))) * Mathf.Exp(-t * 26f));
+        ready = Make("Ready", 0.25f, t => Mathf.Sin(2f * Mathf.PI * (180f + 500f * t) * t) * 0.35f * Mathf.Exp(-t * 8f));
+        leap = Make("Leap", 0.5f, t => (Mathf.PerlinNoise(t * 900f, 0f) - 0.5f) * 1.2f * Mathf.Sin(Mathf.PI * t / 0.5f));
     }
 
     void Update()

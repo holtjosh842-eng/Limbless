@@ -30,8 +30,8 @@ public class Gutter : Monster
     protected override void Awake()
     {
         base.Awake();
-        pat = Synth.Make("Pat", 0.09f, t => (Mathf.PerlinNoise(t * 1500f, 3f) - 0.5f) * 1.6f * Mathf.Exp(-t * 60f));
-        splat = Synth.Make("Splat", 0.3f, t => (Mathf.PerlinNoise(t * 500f, 7f) - 0.5f) * 2f * Mathf.Exp(-t * 14f) + Mathf.Sin(2f * Mathf.PI * 60f * t) * 0.6f * Mathf.Exp(-t * 18f));
+        pat = Make("Pat", 0.09f, t => (Mathf.PerlinNoise(t * 1500f, 3f) - 0.5f) * 1.6f * Mathf.Exp(-t * 60f));
+        splat = Make("Splat", 0.3f, t => (Mathf.PerlinNoise(t * 500f, 7f) - 0.5f) * 2f * Mathf.Exp(-t * 14f) + Mathf.Sin(2f * Mathf.PI * 60f * t) * 0.6f * Mathf.Exp(-t * 18f));
     }
 
     void Update() => Tick(Time.deltaTime);

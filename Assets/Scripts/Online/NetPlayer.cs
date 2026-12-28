@@ -1,0 +1,221 @@
+using System.Collections.Generic;
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using UnityEngine;
+using UnityEngine.XR;
+
+/// <summary>
+/// One person in the room. Your own copy sends where your head and hands are; everyone else's copy shows their body.
+/// Each player moves themselves, so movement never waits for the network. The host decides who got caught.
+/// </summary>
+[DefaultExecutionOrder(110)]
+public class NetPlayer : NetworkBehaviour
+{
+    public static readonly List<NetPlayer> All = new List<NetPlayer>();
+    public static NetPlayer Mine { get; private set; }
+
+    public Transform head, left, right;
+    public SurvivorLook survivor;
+    [Tooltip("One per monster, in the picker's order.")] public RodBody[] looks;
+    public float catchDistance = 0.95f, handReach = 0.45f;
+    [Tooltip("Seconds after being caught when you can't be caught again.")] public float safeTime = 3f;
+
+    /// <summary>Which monster this person is, or -1 for a player.</summary>
+    public readonly NetworkVariable<int> monster = new NetworkVariable<int>(-1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    readonly NetworkVariable<Vector3> surface = new NetworkVariable<Vector3>(Vector3.up, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    readonly NetworkVariable<bool> ready = new NetworkVariable<bool>(false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    /// <summary>Place in the room, which sets the colour and where they start. Given by the host.</summary>
+    public readonly NetworkVariable<int> slot = new NetworkVariable<int>(-1);
+    public readonly NetworkVariable<int> catches = new NetworkVariable<int>();
+
+    static readonly Color[] colours =
+    {
+        new Color(0.25f, 0.42f, 0.62f), new Color(0.72f, 0.30f, 0.26f), new Color(0.32f, 0.55f, 0.34f), new Color(0.80f, 0.62f, 0.22f),
+        new Color(0.50f, 0.34f, 0.60f), new Color(0.28f, 0.58f, 0.60f), new Color(0.80f, 0.48f, 0.58f), new Color(0.55f, 0.52f, 0.48f)
+    };
+
+    MonsterPicker picker;
+    Tonne tonne;
+    AudioSource voice;
+    AudioClip whistle;
+    bool placed;
+    float nextCatch, safeUntil;
+
+    ArmLocomotion Rig => picker.body;
+    Vector3 Spot => new Vector3(-2.25f + slot.Value % 4 * 1.5f, 1.2f, -6f - slot.Value / 4 * 1.5f);
+
+    public override void OnNetworkSpawn()
+    {
+        All.Add(this);
+        picker = FindAnyObjectByType<MonsterPicker>();
+        tonne = picker.GetComponent<Tonne>();
+        voice = head.gameObject.AddComponent<AudioSource>();
+        voice.spatialBlend = 1f;
+        voice.minDistance = 2f;
+        whistle = Synth.Make("Whistle", 0.7f, t => Mathf.Sin(2f * Mathf.PI * (1100f * t - 620f * t * t)) * 0.4f);
+        if (IsServer) slot.Value = FreeSlot();
+        if (!IsOwner) return;
+        Mine = this;
+        Monster.Heard += Send;
+        tonne.Slammed += SendSlam;
+        catches.OnValueChanged += CaughtSomeone;
+    }
+
+    public override void OnNetworkDespawn()
+    {
+        All.Remove(this);
+        if (Mine != this) return;
+        Mine = null;
+        Monster.Heard -= Send;
+        tonne.Slammed -= SendSlam;
+        catches.OnValueChanged -= CaughtSomeone;
+    }
+
+    int FreeSlot()
+    {
+        for (int i = 0; ; i++)
+            if (!All.Exists(p => p != this && p.slot.Value == i)) return i;
+    }
+
+    void Update()
+    {
+        if (!IsSpawned || slot.Value < 0) return;
+        if (IsOwner) TickMine();
+        else Show();
+    }
+
+    // ---- My own copy ----
+
+    void TickMine()
+    {
+        if (!placed) { placed = true; GoTo(Spot); }
+
+        head.SetPositionAndRotation(Rig.head.position, Rig.head.rotation);
+        left.SetPositionAndRotation(Rig.left.visual.position, Rig.left.visual.rotation);
+        right.SetPositionAndRotation(Rig.right.visual.position, Rig.right.visual.rotation);
+
+        Monster me = picker.Current;
+        monster.Value = System.Array.IndexOf(picker.monsters, me);
+        ready.Value = me && me.look.power > 0.5f;
+        if (me && Vector3.Angle(surface.Value, me.look.surface) > 10f) surface.Value = me.look.surface;
+
+        if (!me || Time.time < nextCatch) return;
+        foreach (NetPlayer other in All)
+        {
+            if (other == this || other.monster.Value >= 0 || !Reaches(other, me)) continue;
+            nextCatch = Time.time + 0.5f;
+            CatchRpc(other.NetworkObject);
+            return;
+        }
+    }
+
+    bool Reaches(NetPlayer other, Monster me)
+    {
+        Vector3 face = other.head.position, chest = face + Vector3.down * 0.28f, gap = face - Rig.head.position;
+        bool near = Mathf.Abs(gap.y) < 1.2f && new Vector2(gap.x, gap.z).magnitude < catchDistance + me.ExtraReach;
+        foreach (ArmLocomotion.Hand hand in new[] { Rig.left, Rig.right })
+            near |= (hand.position - face).magnitude < handReach || (hand.position - chest).magnitude < handReach;
+        // Not through a wall
+        return near && !Physics.Linecast(Rig.head.position, face, Rig.world, QueryTriggerInteraction.Ignore);
+    }
+
+    void GoTo(Vector3 place)
+    {
+        Rig.Teleport(place);
+        Jump(head, Rig.head);
+        Jump(left, Rig.left.visual);
+        Jump(right, Rig.right.visual);
+    }
+
+    // Tells the others it was a jump, so they don't see a slide across the room.
+    static void Jump(Transform part, Transform to) => part.GetComponent<NetworkTransform>().Teleport(to.position, to.rotation, Vector3.one);
+
+    void CaughtSomeone(int before, int now) => picker.Caught();
+
+    void Send(Monster from, int clip, float volume, float pitch) => HeardRpc((byte)System.Array.IndexOf(picker.monsters, from), (byte)clip, volume, pitch);
+
+    void SendSlam(Vector3 at, Vector3 ground) => SlamRpc(at, ground);
+
+    // ---- Everyone else's copy ----
+
+    void Show()
+    {
+        bool known = head.position.y > 0.05f; // no pose has arrived yet
+        int body = monster.Value;
+        survivor.gameObject.SetActive(known && body < 0);
+        survivor.colour = colours[slot.Value % colours.Length];
+        for (int i = 0; i < looks.Length; i++) looks[i].gameObject.SetActive(known && i == body);
+        if (body < 0) return;
+        RodBody look = looks[body];
+        look.surface = Vector3.Slerp(look.surface, surface.Value, 1f - Mathf.Exp(-Time.deltaTime * 8f));
+        look.power = Mathf.MoveTowards(look.power, ready.Value ? 1f : 0f, Time.deltaTime * 5f);
+        look.jolt = Mathf.MoveTowards(look.jolt, 0f, Time.deltaTime * 2f);
+    }
+
+    // ---- Messages ----
+
+    [Rpc(SendTo.NotMe, Delivery = RpcDelivery.Unreliable)]
+    void HeardRpc(byte from, byte clip, float volume, float pitch)
+    {
+        if (from >= picker.monsters.Length) return;
+        voice.pitch = pitch;
+        voice.PlayOneShot(picker.monsters[from].Clip(clip), volume);
+    }
+
+    [Rpc(SendTo.NotMe)]
+    void SlamRpc(Vector3 at, Vector3 ground)
+    {
+        Shockwave.Show(ground, tonne.slamRadius, 0.45f);
+        looks[System.Array.IndexOf(picker.monsters, tonne)].jolt = 1f;
+        if (IsServer) tonne.BreakWalls(at);
+        if (picker.Current || !tonne.Hits(ground, Rig.head.position + Vector3.down * Rig.bodyLength)) return;
+
+        // Knocked off my feet, and off whatever I was holding
+        Vector3 away = Vector3.ProjectOnPlane(Rig.head.position - ground, Vector3.up).normalized;
+        Rig.Launch(away * 2.5f + Vector3.up * 2.5f, 0.9f);
+        Monster.Buzz(XRNode.LeftHand, 1f, 0.3f);
+        Monster.Buzz(XRNode.RightHand, 1f, 0.3f);
+    }
+
+    [Rpc(SendTo.Server)]
+    void CatchRpc(NetworkObjectReference target, RpcParams info = default)
+    {
+        if (info.Receive.SenderClientId != OwnerClientId || !target.TryGet(out NetworkObject found) || !found.TryGetComponent(out NetPlayer other)) return;
+        // A little further than the real reach, because both have moved since it was sent.
+        bool fair = monster.Value >= 0 && other.monster.Value < 0 && other != this && (other.head.position - head.position).magnitude < 4f;
+        if (!fair || Time.time < other.safeUntil) return;
+        other.safeUntil = Time.time + safeTime;
+        catches.Value++;
+        other.CaughtRpc(other.head.position);
+    }
+
+    [Rpc(SendTo.Everyone)]
+    void CaughtRpc(Vector3 at)
+    {
+        AudioSource.PlayClipAtPoint(whistle, at);
+        if (!IsOwner) return;
+        Monster.Buzz(XRNode.LeftHand, 1f, 0.4f);
+        Monster.Buzz(XRNode.RightHand, 1f, 0.4f);
+        GoTo(AwayFromMonsters());
+    }
+
+    // Somewhere clear on the floor, out of reach of every monster, so nobody is caught twice in a row.
+    Vector3 AwayFromMonsters()
+    {
+        Vector3 best = Spot;
+        float bestScore = float.MinValue;
+        for (int x = -2; x <= 2; x++)
+            for (int z = -2; z <= 2; z++)
+            {
+                var place = new Vector3(x * 8f, 1.2f, z * 8f);
+                if (Physics.CheckSphere(place, 0.6f, Rig.world, QueryTriggerInteraction.Ignore)) continue;
+                float nearest = 99f;
+                foreach (NetPlayer other in All)
+                    if (other != this && other.monster.Value >= 0) nearest = Mathf.Min(nearest, (other.head.position - place).magnitude);
+                // Past 12 metres any place will do, so it can't be guessed.
+                float score = Mathf.Min(nearest, 12f) + Random.value;
+                if (score > bestScore) { bestScore = score; best = place; }
+            }
+        return best;
+    }
+}

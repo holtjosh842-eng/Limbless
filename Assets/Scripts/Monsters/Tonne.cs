@@ -29,15 +29,18 @@ public class Tonne : Monster
     public override string Help => "raise both fists over your head, then slam the floor\nslam pink walls to break them";
     public override float Loudness => 1.7f;
 
+    /// <summary>Where the fists hit, and the floor under them.</summary>
+    public event System.Action<Vector3, Vector3> Slammed;
+
     float raise, swing, landedLeft, landedRight, offLeft, offRight, normalLength;
     AudioClip step, ready, boom;
 
     protected override void Awake()
     {
         base.Awake();
-        step = Synth.Make("Heavy Step", 0.35f, t => Mathf.Sin(2f * Mathf.PI * (38f * t + 2.5f * (1f - Mathf.Exp(-t * 30f)))) * Mathf.Exp(-t * 11f) + (Mathf.PerlinNoise(t * 400f, 5f) - 0.5f) * 0.5f * Mathf.Exp(-t * 25f));
-        ready = Synth.Make("Grind", 0.5f, t => (Mathf.PerlinNoise(t * 600f, 2f) - 0.5f) * 2.4f * Mathf.PerlinNoise(t * 45f, 6f) * Mathf.Sin(Mathf.PI * t / 0.5f));
-        boom = Synth.Make("Slam", 0.9f, t => Mathf.Sin(2f * Mathf.PI * (30f * t + 4f * (1f - Mathf.Exp(-t * 18f)))) * 1.2f * Mathf.Exp(-t * 5f) + (Mathf.PerlinNoise(t * 700f, 9f) - 0.5f) * 1.4f * Mathf.Exp(-t * 9f));
+        step = Make("Heavy Step", 0.35f, t => Mathf.Sin(2f * Mathf.PI * (38f * t + 2.5f * (1f - Mathf.Exp(-t * 30f)))) * Mathf.Exp(-t * 11f) + (Mathf.PerlinNoise(t * 400f, 5f) - 0.5f) * 0.5f * Mathf.Exp(-t * 25f));
+        ready = Make("Grind", 0.5f, t => (Mathf.PerlinNoise(t * 600f, 2f) - 0.5f) * 2.4f * Mathf.PerlinNoise(t * 45f, 6f) * Mathf.Sin(Mathf.PI * t / 0.5f));
+        boom = Make("Slam", 0.9f, t => Mathf.Sin(2f * Mathf.PI * (30f * t + 4f * (1f - Mathf.Exp(-t * 18f)))) * 1.2f * Mathf.Exp(-t * 5f) + (Mathf.PerlinNoise(t * 700f, 9f) - 0.5f) * 1.4f * Mathf.Exp(-t * 9f));
     }
 
     void Update()
@@ -138,12 +141,20 @@ public class Tonne : Monster
 
         Vector3 ground = Physics.Raycast(at + Vector3.up * 0.1f, Vector3.down, out RaycastHit floor, 3f, body.world, QueryTriggerInteraction.Ignore) ? floor.point : at;
         Shockwave.Show(ground, slamRadius, 0.45f);
-        foreach (Runner runner in Runner.All)
-        {
-            Vector3 gap = runner.transform.position - ground;
-            // The shock runs along the floor, so anyone up high is safe.
-            if (Mathf.Abs(gap.y) < 0.6f && new Vector2(gap.x, gap.z).magnitude < slamRadius) runner.Knock(knockTime);
-        }
+        foreach (Runner runner in Runner.All) if (Hits(ground, runner.transform.position)) runner.Knock(knockTime);
+        if (!NetMatch.IsGuest) BreakWalls(at);
+        Slammed?.Invoke(at, ground);
+    }
+
+    /// <summary>Would a slam on this spot knock over someone standing there? The shock runs along the floor, so anyone up high is safe.</summary>
+    public bool Hits(Vector3 ground, Vector3 feet)
+    {
+        Vector3 gap = feet - ground;
+        return Mathf.Abs(gap.y) < 0.6f && new Vector2(gap.x, gap.z).magnitude < slamRadius;
+    }
+
+    public void BreakWalls(Vector3 at)
+    {
         foreach (WeakWall wall in WeakWall.All)
             if (wall.Distance(at) < wallReach) wall.Break(at);
     }

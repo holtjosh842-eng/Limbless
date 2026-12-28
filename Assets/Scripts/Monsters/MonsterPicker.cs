@@ -9,6 +9,7 @@ public class MonsterPicker : MonoBehaviour
     public ArmLocomotion body;
     public Monster[] monsters;
     public TextMesh sign;
+    [System.NonSerialized] public string note = "";
 
     public Monster Current { get; private set; }
     public int Catches { get; private set; }
@@ -47,9 +48,10 @@ public class MonsterPicker : MonoBehaviour
         WriteSign();
     }
 
-    void WriteSign()
+    public void WriteSign()
     {
         if (!sign) return;
         sign.text = Current ? Current.Title + "   caught: " + Catches + "\n" + Current.Help : "PLAYER\npress A to become a monster";
+        if (note != "") sign.text += "\n" + note;
     }
 }

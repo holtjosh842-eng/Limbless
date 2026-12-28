@@ -18,6 +18,10 @@ public abstract class Monster : MonoBehaviour
     /// <summary>Extra metres it can catch from right now.</summary>
     public virtual float ExtraReach => 0f;
 
+    /// <summary>Tells others about a sound: which monster, which of its sounds, volume and pitch.</summary>
+    public static event System.Action<Monster, int, float, float> Heard;
+
+    readonly System.Collections.Generic.List<AudioClip> clips = new System.Collections.Generic.List<AudioClip>();
     float playerArms;
     AudioSource voice;
 
@@ -43,11 +47,20 @@ public abstract class Monster : MonoBehaviour
 
     protected abstract void Changed(bool on);
 
+    public AudioClip Clip(int index) => clips[index];
+
+    protected AudioClip Make(string name, float seconds, System.Func<float, float> wave)
+    {
+        clips.Add(Synth.Make(name, seconds, wave));
+        return clips[clips.Count - 1];
+    }
+
     protected void Play(AudioClip clip, float volume, float pitch)
     {
         if (!voice || !clip) return;
         voice.pitch = pitch;
         voice.PlayOneShot(clip, volume);
+        Heard?.Invoke(this, clips.IndexOf(clip), volume, pitch);
     }
 
     public static void Buzz(XRNode node, float strength, float seconds)
