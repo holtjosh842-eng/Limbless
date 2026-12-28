@@ -9,16 +9,28 @@ public class SurvivorLook : RodBody
     [Tooltip("1 is a player. Workers are bigger.")] public float size = 1f;
     [Tooltip("This is you or your reflection, so it wears your colour.")] public bool me;
     [Tooltip("Set for workers, who can lie down. Otherwise the body hangs straight down from the head.")] public Transform spine;
+    [Tooltip("One for each place in the room.")] public Mesh[] hats;
+    public Font letters;
+    public Material lettersInk;
     public Color alone = new Color(0.50f, 0.20f, 0.90f);
     [System.NonSerialized] public Color colour = Color.white;
+    /// <summary>Which hat, or -1 for none, and the name that floats over it.</summary>
+    [System.NonSerialized] public int hat = -1;
+    [System.NonSerialized] public string title = "";
 
-    Transform face, chest, handL, handR;
+    static readonly string[] names = { "MUDGE", "BISCUIT", "WOBBLES", "TURNIP", "CRUMPET", "GRAVY", "NOODLE", "PICKLE" };
+    public static string NameOf(int slot) => names[Mathf.Max(0, slot) % names.Length] + (slot >= names.Length ? " " + (slot / names.Length + 1) : "");
+
+    Transform face, chest, handL, handR, cap;
+    TextMesh label;
+    int capIs = -1;
     readonly BentArm[] arms = new BentArm[2];
     Material mine;
 
     void Build()
     {
         mine = new Material(fur);
+        mine.SetFloat("_Rim", Outline);
         colour = colour == Color.white ? fur.GetColor("_BaseColor") : colour;
         face = Part(headMesh);
         chest = Part(bodyMesh);
@@ -32,6 +44,48 @@ public class SurvivorLook : RodBody
         handR.gameObject.SetActive(false);
         left.GetComponent<Renderer>().sharedMaterial = mine;
         right.GetComponent<Renderer>().sharedMaterial = mine;
+    }
+
+    /// <summary>How bright the line round players is.</summary>
+    public const float Outline = 0.85f;
+
+    void Dress()
+    {
+        if (capIs != hat)
+        {
+            capIs = hat;
+            if (cap) Destroy(cap.gameObject);
+            cap = null;
+            if (hat >= 0 && hats != null && hats.Length > 0)
+            {
+                cap = Part(hats[hat % hats.Length]);
+                cap.GetComponent<Renderer>().sharedMaterial = fur;
+                if (ownView) cap.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            }
+        }
+        if (cap)
+        {
+            cap.SetPositionAndRotation(face.position, face.rotation);
+            cap.localScale = face.localScale;
+        }
+        if (me || title == "" || !letters) return;
+        if (!label)
+        {
+            label = new GameObject("Name").AddComponent<TextMesh>();
+            label.transform.SetParent(transform, false);
+            label.font = letters;
+            label.GetComponent<Renderer>().sharedMaterial = lettersInk;
+            label.anchor = TextAnchor.LowerCenter;
+            label.characterSize = 0.075f;
+        }
+        if (label.text != title) label.text = title;
+        Camera eye = Camera.main;
+        if (!eye) return;
+        Vector3 at = head.position + Vector3.up * (0.42f * size + 0.06f), to = at - eye.transform.position;
+        to.y = 0f;
+        if (to.sqrMagnitude > 0.01f) label.transform.SetPositionAndRotation(at, Quaternion.LookRotation(to));
+        // A little bigger far away, so it can still be read
+        label.transform.localScale = Vector3.one * Mathf.Clamp(to.magnitude / 6f, 1f, 2.2f);
     }
 
     Transform Part(Mesh mesh)
@@ -97,7 +151,11 @@ public class SurvivorLook : RodBody
     protected override void Draw()
     {
         if (!face) Build();
-        if (me) colour = NetPlayer.Mine ? NetPlayer.Mine.Colour : alone;
+        if (me)
+        {
+            colour = NetPlayer.Mine ? NetPlayer.Mine.Colour : alone;
+            hat = NetPlayer.Mine ? NetPlayer.Mine.slot.Value : 0;
+        }
         mine.SetColor("_BaseColor", Dirty(colour));
 
         Frame f = FrameOf(head.position, head.rotation, spine ? spine.up : Vector3.up, size, ownView);
@@ -114,5 +172,6 @@ public class SurvivorLook : RodBody
             palm.SetPositionAndRotation(hand.position, hand.rotation);
             palm.localScale = Vector3.one * size;
         }
+        Dress();
     }
 }

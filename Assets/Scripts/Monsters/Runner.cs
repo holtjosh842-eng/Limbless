@@ -15,6 +15,7 @@ public class Runner : MonoBehaviour
     Vector3 heading = Vector3.forward;
     float think, step, falling = -1f, tired, tripping, floored;
     bool out_;
+    float waiting;
     readonly Walker walker = new Walker();
 
     /// <summary>In a hunt: where it wants to go when nothing is chasing it.</summary>
@@ -29,7 +30,16 @@ public class Runner : MonoBehaviour
     /// <summary>Lying on the floor after a slam.</summary>
     public bool Down => floored > 0f;
 
-    void OnEnable() => All.Add(this);
+    void OnEnable()
+    {
+        All.Add(this);
+        int n = All.Count;
+        look.hat = n;
+        look.title = SurvivorLook.NameOf(n);
+        look.colour = colours[(n - 1) % colours.Length];
+    }
+
+    static readonly Color[] colours = { new Color(0.06f, 0.55f, 0.14f), new Color(0.95f, 0.32f, 0.62f), new Color(0.05f, 0.62f, 0.68f) };
     void OnDisable() => All.Remove(this);
 
     /// <summary>Knocks it over for a while.</summary>
@@ -117,6 +127,16 @@ public class Runner : MonoBehaviour
         {
             Vector3 at = transform.position;
             if (speed > 0f && !Walker.Step(ref at, heading * (speed * dt)) && !going) think = 0f;
+            Shutter door = speed > 0f ? Shutter.Crossed(transform.position, at) : null;
+            if (door && door.Shut)
+            {
+                // Pushes the button, and waits for it to go up
+                waiting += dt;
+                if (waiting > 0.45f) { waiting = 0f; Shutter.Ask(door.id, false); }
+                at = transform.position;
+                speed = 0f;
+            }
+            else if (door && scared) Shutter.Ask(door.id, true); // and slams it behind them
             transform.position = at;
         }
         else if (!Physics.SphereCast(transform.position + Vector3.up * 0.7f, 0.3f, heading, out _, speed * dt + 0.15f, 1, QueryTriggerInteraction.Ignore))
@@ -128,7 +148,8 @@ public class Runner : MonoBehaviour
         Walk(speed, scared);
 
         Monster monster = picker.Current;
-        if (!monster || (Hunt.On && !Hunt.Here.Playing)) return;
+        // In a hunt a monster has to take hold of them; see Ripper
+        if (!monster || (Hunt.On && (!Hunt.Here.Playing || monster.Catches))) return;
         Vector3 gap = transform.position - picker.body.head.position;
         bool near = new Vector2(gap.x, gap.z).magnitude < catchDistance + monster.ExtraReach && Mathf.Abs(gap.y + 0.8f) < 1.2f;
         if (near || Touched(picker.body.left) || Touched(picker.body.right)) Catch(monster);
@@ -178,7 +199,6 @@ public class Runner : MonoBehaviour
     void Catch(Monster by)
     {
         if (!by.Catches) { if (Hunt.On) Hunt.Here.Tag(Hunt.Here.NumberOf(this)); return; }
-        if (Hunt.On && !Hunt.Here.Caught(Hunt.Here.NumberOf(this))) return;
         picker.Caught();
         FallAway();
     }

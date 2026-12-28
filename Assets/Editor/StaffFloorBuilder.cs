@@ -598,7 +598,7 @@ public static partial class StaffFloorBuilder
         Bit(hud.arrow, PrimitiveType.Cube, new Vector3(0, 0, 0.016f), Quaternion.Euler(0, 45, 0), new Vector3(0.028f, 0.012f, 0.028f), charge);
         hud.banner = GymBuilder.Label(hunt.transform, "", Vector3.zero, 0.0075f);
         hud.banner.color = new Color(1f, 0.93f, 0.75f, 1f);
-        hud.bannerPlate = GymBuilder.Plate(hud.banner.transform, "Back", new Vector3(0, 0, 0.03f), Vector3.one, back).transform;
+        hud.bannerPlate = GymBuilder.Plate(hud.banner.transform, "Back", new Vector3(0, 0, 0.03f), Vector3.one, GymBuilder.Plain("Panel Black", new Color(0.012f, 0.012f, 0.015f))).transform;
         hunt.hud = hud;
 
         // The start button, across from the online board
@@ -649,7 +649,7 @@ public static partial class StaffFloorBuilder
         }
         material.SetTexture("_Detail", Detail(name));
         material.SetTextureScale("_Detail", Vector2.one * (name == "bark" ? 0.8f : 0.5f));
-        material.SetFloat("_Strength", name == "glow" ? 0f : name == "leaf" ? 0.35f : name is "carpet" or "wallpaper" or "wallpaper2" ? 0.85f : name is "floortile" or "plaster" or "ceilingtile" ? 0.75f : name == "metal" ? 0.4f : 0.6f);
+        material.SetFloat("_Strength", name == "glow" ? 0f : name == "leaf" ? 0.35f : name is "carpet" or "wallpaper" or "wallpaper2" or "rock" ? 0.85f : name is "floortile" or "plaster" or "ceilingtile" ? 0.75f : name == "metal" ? 0.4f : 0.6f);
         EditorUtility.SetDirty(material);
         return material;
     }
@@ -674,7 +674,7 @@ public static partial class StaffFloorBuilder
 
     static Texture2D Detail(string name)
     {
-        int n = name is "carpet" or "wallpaper" or "plaster" ? 512 : 256;
+        int n = name is "carpet" or "wallpaper" or "plaster" or "rock" ? 512 : 256;
         return Picture(Folder + "/" + name + " detail.asset", n, (x, y) =>
         {
             float big = Cloud(x, y, 4, 4, 1), mid = Cloud(x, y, 12, 12, 2), fine = Cloud(x, y, 60, 60, 3);
@@ -687,6 +687,7 @@ public static partial class StaffFloorBuilder
                 case "plaster": v = 0.36f + 0.17f * big + 0.1f * mid + 0.08f * fine; { float vein = Mathf.Abs(Cloud(x, y, 5, 5, 21) + 0.3f * Cloud(x, y, 23, 23, 22) + 0.12f * Cloud(x, y, 70, 70, 27) - 0.71f), where = Cloud(x, y, 4, 4, 28); if (vein < 0.009f && where > 0.52f) v *= 0.74f; } break;
                 case "carpet": v = 0.2f + 0.36f * Cloud(x, y, 90, 90, 23) + 0.22f * Cloud(x, y, 47, 47, 24) + 0.08f * big; break;
                 case "ceilingtile": v = 0.44f + 0.08f * fine + 0.05f * big; if (Cloud(x, y, 70, 70, 25) > 0.84f) v *= 0.7f; { float gx = Mathf.Abs(x * 2f % 1f - 0.5f), gy = Mathf.Abs(y * 2f % 1f - 0.5f); if (gx > 0.482f || gy > 0.482f) v *= 0.66f; } break;
+                case "rock": { float a = Cloud(x, y, 7, 7, 31), b = Mathf.Abs(Cloud(x, y, 14, 14, 32) - 0.5f) * 2f, c = Mathf.Abs(Cloud(x, y, 34, 34, 33) - 0.5f) * 2f; v = 0.16f + 0.24f * a + 0.24f * b + 0.16f * c + 0.12f * Cloud(x, y, 110, 110, 34); } break;
                 case "snow": v = 0.45f + 0.07f * big + 0.05f * fine; break;
                 case "fabric": v = 0.38f + 0.16f * Cloud(x, y, 80, 80, 26) + 0.06f * mid; break;
                 case "wallpaper": v = Paper(x, y, 8) + 0.05f * (big - 0.5f) + 0.03f * fine; break;
@@ -835,9 +836,8 @@ public static partial class StaffFloorBuilder
         picker.body.head.GetComponent<Camera>().backgroundColor = haze.gamma;
         TextMesh sign = picker.sign;
         sign.transform.position = new Vector3(0, 5.75f, 12.05f);
-        sign.characterSize = 0.05f;
+        PixelLetters.Use(sign, 0.05f);
         sign.color = new Color(0.95f, 0.90f, 0.78f, 1f);
-        sign.gameObject.AddComponent<SolidText>().material = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/Gym/Text.mat");
         var hands = picker.gameObject.AddComponent<HandSounds>();
         hands.body = picker.body;
         hands.picker = picker;

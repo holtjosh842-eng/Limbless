@@ -8,7 +8,7 @@ using static Sculpt;
 public static class GorillaShapes
 {
     static readonly Color Own = Paint("#FFFFFF", 1f), Black = Paint("#0B0B0E"), Mouth = Paint("#14090A");
-    static readonly Color Ash = Paint("#A4ACB4"), Soot = Paint("#17161A"), Tooth = Paint("#D6C795"), Ember = Paint("#FF9A3C");
+    static readonly Color Ash = Paint("#AEBBC4"), Raw = Paint("#5E0B0E"), Wet = Paint("#8E1216"), Deep = Paint("#2B0406"), Soot = Paint("#17161A"), Tooth = Paint("#E6DCC0"), Ember = Paint("#FF9A3C");
 
     static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
 
@@ -160,14 +160,20 @@ public static class GorillaShapes
         d = Join(d, Egg(p, V(0, -0.035f, 0.035f), V(0.108f, 0.05f, 0.096f)), 0.06f);
         d = Join(d, Stick(q, V(0, 0.068f, 0.085f), V(0.085f, 0.062f, 0.055f), 0.02f, 0.018f), 0.03f); // a heavy brow
         d = Join(d, Stick(p, V(0, -0.02f, -0.07f), V(0, -0.08f, -0.13f), 0.075f, 0.075f), 0.05f); // neck
-        d = Join(d, Carve(Egg(q, V(0.14f, 0.055f, -0.045f), V(0.034f, 0.062f, 0.042f)), Egg(q, V(0.163f, 0.055f, -0.028f), V(0.022f, 0.044f, 0.028f)), 0.008f), 0.014f);
+        d = Join(d, Carve(Egg(q, V(0.158f, 0.05f, -0.045f), V(0.046f, 0.078f, 0.05f)), Egg(q, V(0.186f, 0.05f, -0.02f), V(0.03f, 0.056f, 0.036f)), 0.008f), 0.014f); // big round ears
         return Carve(d, SocketRule(p), 0.014f);
     }
 
     // One dark hollow right across the face, instead of two eyes
     static float SocketRule(Vector3 p) => Egg(p, V(0, 0.018f, 0.118f), V(0.082f, 0.034f, 0.055f));
 
-    static Color Grime(Vector3 p, Color c) => Color.Lerp(c, Soot, 0.4f * Mathf.InverseLerp(0.5f, 0.8f, Mathf.PerlinNoise(p.x * 17f + 5f, p.y * 13f + p.z * 15f + 9f)));
+    // Pale skin, gone blotchy, with old and new blood smeared over it
+    static Color Grime(Vector3 p, Color c)
+    {
+        c = Color.Lerp(c, Soot, 0.35f * Mathf.InverseLerp(0.5f, 0.8f, Mathf.PerlinNoise(p.x * 17f + 5f, p.y * 13f + p.z * 15f + 9f)));
+        float smear = Mathf.InverseLerp(0.52f, 0.62f, Mathf.PerlinNoise(p.x * 11f + 31f, p.y * 6f + p.z * 9f + 17f) + 0.12f * (Mathf.PerlinNoise(p.x * 60f, p.y * 50f + p.z * 50f) - 0.5f));
+        return Color.Lerp(c, Color.Lerp(Raw, Wet, Mathf.PerlinNoise(p.x * 30f, p.y * 30f)), 0.92f * smear);
+    }
 
     /// <summary>Zero is between the eyes. The jaw is separate, so it can drop.</summary>
     public static Mesh LopeHead => Get("Lope Head", kit =>
@@ -175,17 +181,19 @@ public static class GorillaShapes
         kit.Skin(SkullRule, p =>
         {
             float x = Mathf.Abs(p.x), dark = Inside(SocketRule(p) - 0.006f, 0.008f);
-            if (p.z > 0.03f && p.y < 0.01f && x < 0.09f) dark = Mathf.Max(dark, 0.85f * Mathf.InverseLerp(0.45f, 0.65f, Mathf.PerlinNoise(p.x * 55f + 3f, 1.7f))); // tar runs down from it
+            if (p.z > 0.03f && p.y < 0.01f && x < 0.09f) dark = Mathf.Max(dark, 0.85f * Mathf.InverseLerp(0.45f, 0.65f, Mathf.PerlinNoise(p.x * 55f + 3f, 1.7f))); // it runs down from there
             if (p.y < -0.055f && p.z > -0.03f) dark = Mathf.Max(dark, Mathf.InverseLerp(-0.055f, -0.066f, p.y));
-            dark = Mathf.Max(dark, 0.8f * Inside(Egg(V(x, p.y, p.z), V(0.163f, 0.055f, -0.028f), V(0.024f, 0.047f, 0.032f)), 0.005f)); // inside the ears
-            return Color.Lerp(Grime(p, Ash), Soot, dark);
-        }, V(-0.2f, -0.19f, -0.24f), V(0.2f, 0.22f, 0.17f), 0.0135f, 0.6f);
+            float red = Inside(Egg(V(x, p.y, p.z), V(0.186f, 0.05f, -0.02f), V(0.033f, 0.06f, 0.041f)), 0.005f); // inside the ears
+            red = Mathf.Max(red, p.z > 0f ? Inside(Egg(p, V(0, -0.062f, 0.1f), V(0.112f, 0.034f, 0.09f)), 0.012f) : 0f); // round the mouth
+            Color c = Color.Lerp(Grime(p, Ash), Wet, 0.9f * red);
+            return Color.Lerp(c, p.y < -0.04f ? Deep : Soot, dark);
+        }, V(-0.23f, -0.19f, -0.24f), V(0.23f, 0.22f, 0.17f), 0.0135f, 0.6f);
         for (int s = -1; s <= 1; s += 2)
         {
             kit.Ball(V(0.043f * s, 0.018f, 0.072f), Vector3.one * 0.011f, Ember, 10, 1f);
             kit.Ball(Touch(SkullRule, V(0.012f * s, -0.013f, 0.25f), Vector3.back), V(0.005f, 0.012f, 0.005f), Soot, 8);
         }
-        kit.Ball(V(0, -0.088f, 0.015f), V(0.09f, 0.052f, 0.06f), Soot, 14); // throat
+        kit.Ball(V(0, -0.088f, 0.015f), V(0.09f, 0.052f, 0.06f), Deep, 14); // throat
         Teeth(kit, -0.066f, -1f);
     });
 
@@ -210,7 +218,7 @@ public static class GorillaShapes
             d = Join(d, Stick(q, V(0.088f, -0.028f, 0.065f), V(0, -0.055f, 0.122f), 0.021f, 0.026f), 0.02f);
             return Join(d, Egg(p, V(0, -0.05f, 0.06f), V(0.082f, 0.012f, 0.08f)), 0.02f);
         }
-        kit.Skin(Rule, p => Color.Lerp(Grime(p, Ash), Soot, Inside(Egg(p, V(0, -0.02f, 0.06f), V(0.084f, 0.034f, 0.066f)), 0.006f)), V(-0.15f, -0.11f, -0.07f), V(0.15f, 0.06f, 0.18f), 0.0135f, 0.6f);
+        kit.Skin(Rule, p => Color.Lerp(Color.Lerp(Grime(p, Ash), Wet, 0.9f * Mathf.InverseLerp(-0.055f, -0.02f, p.y + p.x * p.x * -2f)), Deep, Inside(Egg(p, V(0, -0.02f, 0.06f), V(0.084f, 0.034f, 0.066f)), 0.006f)), V(-0.15f, -0.11f, -0.07f), V(0.15f, 0.06f, 0.18f), 0.0135f, 0.6f);
         Teeth(kit, -0.036f, 1f);
     });
 
@@ -228,7 +236,7 @@ public static class GorillaShapes
             float round = Mathf.Atan2(p.x, p.z), torn = 0.02f + 0.022f * Mathf.Sin(round * 5f + 1f) + 0.014f * Mathf.Sin(round * 11f);
             return Carve(Carve(d, p.y - torn, 0.008f), Hollow(p), 0.006f);
         }
-        kit.Skin(Rule, p => Color.Lerp(Grime(p, Ash), Soot, Mathf.Max(Inside(Hollow(p) - 0.004f, 0.006f), Mathf.InverseLerp(0.1f, 0.03f, p.y + 0.025f * Mathf.Sin(p.x * 60f + p.z * 45f)))),
+        kit.Skin(Rule, p => Color.Lerp(Grime(p, Ash), Raw, Mathf.Max(Inside(Hollow(p) - 0.004f, 0.006f), Mathf.InverseLerp(0.15f, 0.05f, p.y + 0.025f * Mathf.Sin(p.x * 60f + p.z * 45f)))),
             V(-0.31f, -0.06f, -0.18f), V(0.31f, 0.52f, 0.18f), 0.0175f, 0.6f);
         // a coat hanger hook, still stuck in its back
         Vector3 Hook(int i) { float a = i / 9f * 4.4f; return V(0, 0.33f - 0.055f * Mathf.Cos(a), -0.155f - 0.055f * Mathf.Sin(a)); }
@@ -255,11 +263,68 @@ public static class GorillaShapes
             foreach (var (root, mid, tip) in fingers) d = Join(d, Mathf.Min(Stick(p, root, mid, 0.0185f, 0.0175f), Stick(p, mid, tip, 0.0175f, 0.013f)), 0.012f);
             return d;
         }
-        kit.Skin(Rule, p => Soot, V(-0.15f, -0.07f, -0.16f), V(0.15f, 0.07f, 0.2f), 0.0112f, 0.6f);
+        kit.Skin(Rule, p => Color.Lerp(Raw, Deep, Mathf.PerlinNoise(p.x * 35f + 4f, p.z * 28f + 8f) * 0.8f + (p.z > 0.09f ? 0.25f : 0f)), V(-0.15f, -0.07f, -0.16f), V(0.15f, 0.07f, 0.2f), 0.0112f, 0.6f);
         foreach (var (_, mid, tip) in fingers)
         {
-            Vector3 way = (tip - mid).normalized, from = tip - way * 0.008f, to = tip + way * 0.034f + Vector3.down * 0.02f;
-            kit.Lathe(V(from.x * m, from.y, from.z), V(to.x * m, to.y, to.z), 7, t => Tooth, 0f, (0.0125f, 0f), (0.0105f, 0.4f), (0f, 1f));
+            Vector3 way = (tip - mid).normalized, from = tip - way * 0.008f, to = tip + way * 0.05f + Vector3.down * 0.026f;
+            kit.Lathe(V(from.x * m, from.y, from.z), V(to.x * m, to.y, to.z), 7, t => Black, 0f, (0.0135f, 0f), (0.0112f, 0.4f), (0f, 1f));
+        }
+    });
+
+    // ---- Hats: one for each place in the room, so friends can tell each other apart ----
+
+    public const int Hats = 8;
+    static readonly Color Orange = Paint("#F2641A"), Chalk = Paint("#EFEDE4"), Tin = Paint("#8F99A0"), Clay = Paint("#B5562F"), Sprout = Paint("#4FA53A"), Gold = Paint("#EBB52B"), Wool = Paint("#C42B4B"), Wool2 = Paint("#F0D9A8"), Hard = Paint("#F0C419"), Shade = Paint("#E8CFA0"), Sky = Paint("#2F7BD9");
+
+    /// <summary>In the same place as the head: zero is between the eyes.</summary>
+    public static Mesh Hat(int which) => Get("Hat " + which, kit =>
+    {
+        var on = V(0, 0.115f, -0.035f); // where it sits
+        void Turned(Vector3 from, Func<float, Color> paint, float fur, params (float r, float t)[] outline) => kit.Lathe(from, from + Vector3.up, 20, paint, fur, outline);
+        switch (which)
+        {
+            case 0: // a traffic cone
+                kit.Box(on + V(0, 0.012f, 0), Quaternion.Euler(0, 12, 0), V(0.27f, 0.022f, 0.27f), Orange);
+                Turned(on, t => (t > 0.1f && t < 0.155f) || (t > 0.2f && t < 0.235f) ? Chalk : Orange, 0f, (0.105f, 0.02f), (0.079f, 0.1f), (0.078f, 0.101f), (0.061f, 0.155f), (0.06f, 0.156f), (0.046f, 0.2f), (0.045f, 0.201f), (0.034f, 0.235f), (0.033f, 0.236f), (0.022f, 0.29f), (0.012f, 0.3f), (0f, 0.3f));
+                break;
+            case 1: // a cooking pot
+                Turned(on, t => Tin, 0f, (0.13f, -0.03f), (0.136f, -0.02f), (0.128f, -0.01f), (0.128f, 0.11f), (0.118f, 0.125f), (0f, 0.128f));
+                kit.Lathe(on + V(0.12f, 0.01f, 0), on + V(0.31f, 0.045f, 0.02f), 8, t => Black, 0f, (0f, 0f), (0.012f, 0.02f), (0.013f, 0.6f), (0.016f, 0.95f), (0f, 1f));
+                break;
+            case 2: // a flower pot, still in use
+                Turned(on, t => t > 0.142f ? Mouth : Clay, 0f, (0.1f, -0.02f), (0.118f, 0.1f), (0.134f, 0.102f), (0.136f, 0.15f), (0.118f, 0.15f), (0.112f, 0.144f), (0f, 0.146f));
+                kit.Lathe(on + V(0, 0.14f, 0), on + V(0.012f, 0.23f, 0), 7, t => Sprout, 0f, (0.008f, 0f), (0.006f, 1f), (0f, 1.02f));
+                kit.Ball(on + V(0.045f, 0.24f, 0.004f), V(0.045f, 0.012f, 0.024f), Sprout, 12); kit.Ball(on + V(-0.03f, 0.226f, -0.004f), V(0.042f, 0.012f, 0.022f), Sprout, 12);
+                break;
+            case 3: // a paper crown
+                for (int i = 0; i < 9; i++)
+                {
+                    Quaternion q = Quaternion.Euler(0, i * 40f, 0);
+                    kit.Box(on + q * V(0, 0.02f, 0.118f), q, V(0.088f, 0.07f, 0.006f), Gold);
+                    kit.Lathe(on + q * V(0, 0.05f, 0.119f), on + q * V(0, 0.125f, 0.13f), 4, t => Gold, 0f, (0.042f, 0f), (0f, 1f));
+                    kit.Ball(on + q * V(0, 0.128f, 0.13f), Vector3.one * 0.011f, i % 3 == 0 ? Wool : i % 3 == 1 ? Sky : Sprout, 8);
+                }
+                break;
+            case 4: // knitted, with a bobble over each ear
+                Turned(on, t => Mathf.Repeat(t, 0.05f) < 0.025f ? Wool : Wool2, 0.8f, (0.124f, -0.045f), (0.137f, -0.035f), (0.137f, -0.005f), (0.126f, 0f), (0.122f, 0.026f), (0.114f, 0.05f), (0.098f, 0.075f), (0.07f, 0.098f), (0.036f, 0.112f), (0f, 0.116f));
+                for (int s = -1; s <= 1; s += 2) kit.Skin(p => (p - (on + V(0.1f * s, 0.12f, 0))).magnitude - 0.045f, p => Wool2, on + V(0.1f * s - 0.06f, 0.06f, -0.06f), on + V(0.1f * s + 0.06f, 0.18f, 0.06f), 0.0145f);
+                break;
+            case 5: // a hard hat with a lamp
+                Turned(on, t => Hard, 0f, (0.165f, -0.012f), (0.167f, -0.004f), (0.132f, 0.004f), (0.13f, 0.03f), (0.116f, 0.07f), (0.084f, 0.1f), (0.04f, 0.115f), (0f, 0.118f));
+                kit.Box(on + V(0, 0.075f, 0), Quaternion.identity, V(0.028f, 0.1f, 0.2f), Hard);
+                kit.Lathe(on + V(0, 0.045f, 0.115f), on + V(0, 0.05f, 0.155f), 12, t => Black, 0f, (0.026f, 0f), (0.032f, 1f), (0f, 1f));
+                kit.Ball(on + V(0, 0.05f, 0.153f), V(0.026f, 0.026f, 0.01f), Chalk, 12, 1f);
+                break;
+            case 6: // a lampshade
+                Turned(on, t => t < -0.045f || t > 0.115f ? Wool : Shade, 0f, (0.19f, -0.06f), (0.187f, -0.045f), (0.186f, -0.0449f), (0.112f, 0.115f), (0.111f, 0.1151f), (0.106f, 0.13f), (0.05f, 0.131f), (0f, 0.128f));
+                kit.Lathe(on + V(0, 0.12f, 0), on + V(0, 0.165f, 0), 8, t => Gold, 0f, (0.01f, 0f), (0.014f, 0.6f), (0.01f, 1f), (0f, 1.05f));
+                break;
+            default: // a cap with a propeller
+                Turned(on, t => t > 0.06f ? Gold : t > 0.02f ? Sky : Wool, 0f, (0.126f, -0.02f), (0.127f, 0.02f), (0.126f, 0.0201f), (0.112f, 0.06f), (0.111f, 0.0601f), (0.085f, 0.09f), (0.045f, 0.107f), (0f, 0.112f));
+                kit.Ball(on + V(0, -0.012f, 0.13f), V(0.085f, 0.01f, 0.07f), Sky, 14);
+                kit.Lathe(on + V(0, 0.1f, 0), on + V(0, 0.15f, 0), 7, t => Tin, 0f, (0.007f, 0f), (0.007f, 1f), (0f, 1.05f));
+                kit.Ball(on + V(0.06f, 0.148f, 0), V(0.062f, 0.006f, 0.02f), Wool, 10); kit.Ball(on + V(-0.06f, 0.148f, 0), V(0.062f, 0.006f, 0.02f), Sprout, 10);
+                break;
         }
     });
 

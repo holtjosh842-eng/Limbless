@@ -1,6 +1,6 @@
 using UnityEngine;
 
-/// <summary>Lope: a big ash-grey ape that is only a hollow chest, a grin and two long arms dipped in tar.</summary>
+/// <summary>Lope: a big pale ape smeared with blood: a hollow chest, a grin, and two long arms that are red to the elbow.</summary>
 public class LopeLook : RodBody
 {
     public Material skin;
@@ -23,7 +23,7 @@ public class LopeLook : RodBody
         neck = Part(neckMesh);
         for (int i = 0; i < 2; i++)
             arms[i] = new BentArm(transform, skin, new[] { 0.066f, 0.076f, 0.07f, 0.06f, 0.056f, 0.062f, 0.058f, 0.05f, 0.043f, 0.038f },
-                t => Color.Lerp(new Color(0.37f, 0.41f, 0.46f, 0f), new Color(0.008f, 0.007f, 0.01f, 0f), Mathf.InverseLerp(0.6f, 0.72f, t)), 0.6f);
+                t => Color.Lerp(new Color(0.42f, 0.49f, 0.55f, 0f), Color.Lerp(new Color(0.2f, 0.006f, 0.008f, 0f), new Color(0.07f, 0.002f, 0.003f, 0f), Mathf.InverseLerp(0.6f, 1f, t)), Mathf.Clamp01(Mathf.InverseLerp(0.4f, 0.5f, t) + 0.35f * Mathf.Max(0f, Mathf.Sin(t * 34f)) * Mathf.InverseLerp(0.1f, 0.3f, t))), 0.6f);
         if (!ownView) return;
         // Playing as Lope you only see your arms
         foreach (Transform part in new[] { skull, jaw, torso, neck }) part.gameObject.SetActive(false);
@@ -81,6 +81,6 @@ public class LopeLook : RodBody
         torso.localScale = new Vector3(k, (chest - hips).magnitude / 0.3f, k);
         Vector3 nape = eyes - (head.forward * 0.1f + head.up * 0.05f) * k, line = nape - chest;
         neck.SetPositionAndRotation(chest, Quaternion.FromToRotation(Vector3.up, line));
-        neck.localScale = new Vector3(0.075f * k, line.magnitude, 0.075f * k);
+        neck.localScale = new Vector3(0.078f * k, line.magnitude, 0.078f * k);
     }
 }

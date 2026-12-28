@@ -53,6 +53,18 @@ public class Hunt : MonoBehaviour
     AudioClip grab, placed, power, tick, squeal, win, lose, begin;
     int lastTick;
 
+    // Someone alive in a monster's hand
+    class Grip { public int by; public double since; public float loose; }
+    readonly Dictionary<int, Grip> held = new Dictionary<int, Grip>();
+    readonly Dictionary<int, double> slippery = new Dictionary<int, double>();
+    bool riding;
+    /// <summary>You are in a monster's hand.</summary>
+    public bool Riding => riding;
+    float shake, askedFree, rideFrom;
+    readonly float[] askedGrab = new float[2];
+    readonly Vector3[] armWas = new Vector3[2];
+    [Tooltip("Seconds of hard shaking it takes to wriggle out of a monster's hand.")] public float wriggleTime = 1.2f;
+
     // ---- Who and what ----
 
     static NetMatch Net => NetMatch.Live;
@@ -207,6 +219,9 @@ public class Hunt : MonoBehaviour
         back.Clear();
         safe.Clear();
         roles.Clear();
+        held.Clear();
+        slippery.Clear();
+        Shutter.OpenAll();
         bot.gameObject.SetActive(false);
         foreach (Runner worker in workers) worker.ComeBack();
     }
@@ -268,6 +283,7 @@ public class Hunt : MonoBehaviour
             if (MyRole == Role.Escaped) bot.escapes = Mathf.Min(3, bot.escapes + 1);
             else if (MyRole == Role.Scrap || MyRole == Role.Caught) bot.escapes = Mathf.Max(0, bot.escapes - 1);
         }
+        foreach (int id in new List<int>(held.Keys)) Free(id);
         s.phase = HuntPhase.Over;
         s.result = result;
         s.ends = Now + overTime;
@@ -311,9 +327,11 @@ public class Hunt : MonoBehaviour
         MoveCores(ref s, dt);
         if (!Net) ThinkForWorkers(ref s, dt);
 
+        WatchHeld(dt);
         int alive = 0, aboard = 0;
         foreach (int id in Ids())
-            if (RoleOf(id) == Role.Survivor)
+            if (RoleOf(id) == Role.Held) alive++;
+            else if (RoleOf(id) == Role.Survivor)
             {
                 alive++;
                 if (OnLift(HeadOf(id))) aboard++;
@@ -425,15 +443,171 @@ public class Hunt : MonoBehaviour
         for (int i = 0; i < 3; i++) Drop(id, i, Vector3.up * 2f + Random.insideUnitSphere);
     }
 
-    /// <summary>Host only: the monster got someone. False if that isn't allowed right now.</summary>
-    public bool Caught(int id)
+    // ---- Being grabbed. You are still alive in the monster's hand: you can shake loose, be let go, or be pulled apart. ----
+
+    /// <summary>A monster on this computer has a gripping hand here. Takes hold of a survivor if one is close enough.</summary>
+    public bool TryGrab(Vector3 hand, float reach, bool left)
     {
-        if (!Boss || !Playing || RoleOf(id) != Role.Survivor) return false;
+        if (!Playing || MyRole != Role.Monster || Time.time < askedGrab[left ? 0 : 1]) return false;
+        int best = -1;
+        foreach (int id in Ids())
+        {
+            if (RoleOf(id) != Role.Survivor) continue;
+            Vector3 face = HeadOf(id), chest = face + Vector3.down * (Worker(id) ? 0.42f : 0.28f);
+            float far = Mathf.Min((hand - face).magnitude, (hand - chest).magnitude) - (Worker(id) ? 0.12f : 0f);
+            if (far > reach || Physics.Linecast(picker.body.head.position, face, 1, QueryTriggerInteraction.Ignore)) continue;
+            reach = far;
+            best = id;
+        }
+        if (best < 0) return false;
+        askedGrab[left ? 0 : 1] = Time.time + 0.5f;
+        if (Boss) return Take(best, MyId, left);
+        NetPlayer.Mine.TakeRpc(best, left);
+        return true;
+    }
+
+    /// <summary>Host only: a monster takes hold of someone. False if that isn't allowed right now.</summary>
+    public bool Take(int id, int by, bool left)
+    {
+        if (!Boss || !Playing || RoleOf(id) != Role.Survivor || RoleOf(by) != Role.Monster || (slippery.TryGetValue(id, out double until) && Now < until)) return false;
         DropAll(id);
+        SetRole(id, Role.Held);
+        held[id] = new Grip { by = by, since = Now };
+        if (Net) Person(id).Taken(by, left);
+        else { LeaveBody(id); Taken(id, by, left); }
+        return true;
+    }
+
+    /// <summary>On every computer: the limp body is there, and hangs from a hand.</summary>
+    public void Taken(int id, int by, bool left)
+    {
+        Remains body = Remains.Of(id);
+        if (!body) return;
+        NetPlayer person = Net && by != MyId ? Person(by) : null;
+        Transform hand = by == Robot && !Net ? (left ? bot.left : bot.right) : person ? (left ? person.left : person.right) : (left ? picker.body.left : picker.body.right).visual;
+        body.alive = true;
+        body.facing = by == Robot && !Net ? bot.head : person ? person.head : picker.body.head;
+        body.Hold(Remains.Chest, hand);
+        AudioSource.PlayClipAtPoint(squeal, body.PlaceOf(Remains.Chest));
+        if (by == MyId && !(by == Robot && !Net)) picker.GetComponent<Ripper>().Adopt(body, left);
+        if (id == MyId) StartRide(body);
+    }
+
+    // Host only. Who holds what is read from the bodies themselves.
+    void WatchHeld(float dt)
+    {
+        foreach (int id in new List<int>(held.Keys))
+        {
+            if (RoleOf(id) != Role.Held) { held.Remove(id); continue; }
+            Grip grip = held[id];
+            Remains body = Remains.Of(id);
+            grip.loose = body && body.InHand ? 0f : grip.loose + dt;
+            if (!body) Free(id);
+            else if (!body.Attached(Remains.Head)) Kill(id, body, grip);
+            else if (grip.loose > 0.25f) { if (body.Whole) Free(id); else Kill(id, body, grip); }
+            else if (Worker(id) && body.Whole && grip.by != Robot && Now - grip.since > 8.0) Free(id); // workers wriggle too
+        }
+    }
+
+    void Kill(int id, Remains body, Grip grip)
+    {
+        held.Remove(id);
+        body.alive = false;
         SetRole(id, Role.Caught);
         // Workers stay out for the rest of the round. People come back as Scraps.
         if (!Worker(id)) back[id] = Now + scrapWait;
-        return true;
+        if (Net) { NetPlayer by = Person(grip.by); if (by) by.catches.Value++; }
+        else if (grip.by == Me) picker.Caught();
+    }
+
+    /// <summary>Host only: let go, or wriggled out. Only somebody who is still in one piece gets away.</summary>
+    public void Free(int id)
+    {
+        if (!Boss || RoleOf(id) != Role.Held) return;
+        Remains body = Remains.Of(id);
+        if (body && !body.Whole && Playing) return;
+        held.Remove(id);
+        slippery[id] = Now + 2.5;
+        Vector3 at = body ? body.PlaceOf(Remains.Chest) + Vector3.up * 0.25f : HeadOf(id), speed = body ? Vector3.ClampMagnitude(body.SpeedOf(Remains.Chest), 8f) : Vector3.zero;
+        SetRole(id, Role.Survivor);
+        if (Net) Person(id).FreedRpc(at, speed); else Freed(id, at, speed);
+    }
+
+    /// <summary>On every computer: they are back on their own hands, flying off if they were thrown.</summary>
+    public void Freed(int id, Vector3 at, Vector3 speed)
+    {
+        Remains body = Remains.Of(id);
+        if (body) { body.alive = false; Destroy(body.gameObject); }
+        // Never put down inside a wall
+        if (Physics.CheckSphere(at, 0.3f, 1, QueryTriggerInteraction.Ignore) || Physics.CheckSphere(at + Vector3.down * 0.3f, 0.2f, 1, QueryTriggerInteraction.Ignore))
+            if (NavMesh.SamplePosition(at, out NavMeshHit hit, 6f, NavMesh.AllAreas)) { at = hit.position + Vector3.up * 0.8f; speed = Vector3.zero; }
+        Runner worker = Worker(id);
+        if (worker)
+        {
+            Vector3 feet = NavMesh.SamplePosition(at, out NavMeshHit floor, 6f, NavMesh.AllAreas) ? floor.position : at;
+            worker.PutAt(feet);
+            worker.Knock(0.9f);
+        }
+        if (id != MyId) return;
+        StopRide();
+        GoTo(at);
+        picker.body.Launch(speed + Vector3.up * 1.5f, 0.25f);
+        hud.Say("YOU GOT AWAY!\nrun", 2f, HuntHud.Blue);
+    }
+
+    void StartRide(Remains body)
+    {
+        riding = true;
+        rideFrom = Time.time;
+        shake = 0f;
+        askedFree = 0f;
+        body.ShowHead(false);
+        picker.body.enabled = false;
+        picker.self.gameObject.SetActive(false);
+        picker.body.left.visual.GetComponent<Renderer>().enabled = picker.body.right.visual.GetComponent<Renderer>().enabled = false;
+        for (int h = 0; h < 2; h++) armWas[h] = ArmAt(h);
+        hud.Say("IT HAS YOU!\nshake your hands to get loose", 2.5f, HuntHud.Red);
+        Monster.Buzz(XRNode.LeftHand, 1f, 0.4f);
+        Monster.Buzz(XRNode.RightHand, 1f, 0.4f);
+    }
+
+    void StopRide()
+    {
+        if (!riding) return;
+        riding = false;
+        picker.body.enabled = true;
+        picker.body.Teleport(picker.body.head.position);
+        Remains body = Remains.Of(MyId);
+        if (body) body.ShowHead(true);
+        if (picker.Current) return;
+        picker.self.gameObject.SetActive(true);
+        picker.body.left.visual.GetComponent<Renderer>().enabled = picker.body.right.visual.GetComponent<Renderer>().enabled = true;
+    }
+
+    Vector3 ArmAt(int h) => picker.body.transform.InverseTransformPoint((h == 0 ? picker.body.left : picker.body.right).tracked.position) - picker.body.transform.InverseTransformPoint(picker.body.head.position);
+
+    // You go where your body goes, but which way you look stays yours.
+    void Ride()
+    {
+        Remains body = Remains.Of(MyId);
+        if (!body) return;
+        float dt = Mathf.Max(Time.deltaTime, 0.001f);
+        Vector3 eyes = body.PartOf(Remains.Head).position + Vector3.up * 0.04f, head = picker.body.head.position;
+        picker.body.transform.position += (eyes - head).magnitude > 3f ? eyes - head : (eyes - head) * (1f - Mathf.Exp(-dt * 14f));
+
+        float wild = 0f;
+        for (int h = 0; h < 2; h++)
+        {
+            Vector3 at = ArmAt(h);
+            wild += Mathf.Clamp01(((at - armWas[h]).magnitude / dt - 0.8f) / 1.2f) * 0.5f;
+            armWas[h] = at;
+        }
+        shake = Mathf.Max(0f, shake + dt * (wild / wriggleTime - 0.08f));
+        if (UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.spaceKey.wasPressedThisFrame) shake += 0.14f; // without a headset
+        if (wild > 0.2f) { Monster.Buzz(XRNode.LeftHand, 0.2f + 0.7f * shake, 0.03f); Monster.Buzz(XRNode.RightHand, 0.2f + 0.7f * shake, 0.03f); }
+        if (shake < 1f || !body.Whole || Time.time < askedFree) return;
+        askedFree = Time.time + 0.5f;
+        if (Boss) Free(MyId); else NetPlayer.Mine.WriggleRpc();
     }
 
     /// <summary>Host only: a Scrap touched someone. They drop their core and everyone can see where they are.</summary>
@@ -529,6 +703,9 @@ public class Hunt : MonoBehaviour
         seen = s;
         seenRole = role;
         UseHands(s, role);
+        // Online, the grab and the new role can arrive in either order
+        if (role == Role.Held && !riding && Remains.Of(MyId) is Remains mine_ && mine_ && mine_.alive) StartRide(mine_);
+        if (riding) { if (role == Role.Held || Time.time < rideFrom + 1f) Ride(); else StopRide(); }
         ShowCores();
         ShowMarks();
         hud.Show(this, s, role);
@@ -566,24 +743,30 @@ public class Hunt : MonoBehaviour
             switch (role)
             {
                 case Role.None:
+                    StopRide();
                     picker.Pick(-1);
                     // Stopped while waiting under the floor
                     if (picker.body.head.position.y < 0f) GoTo(StartSpot(0));
                     break;
+                case Role.Held:
+                    break;
                 case Role.Survivor:
+                    if (seenRole == Role.Held && !newRound) break; // got away
+                    StopRide();
                     picker.Pick(-1);
                     GoTo(StartSpot(Net ? NetPlayer.Mine.slot.Value : 0));
-                    hud.Say("SURVIVOR\ncarry the power cores to the lift\ngrip a core to hold it", 5f);
+                    hud.Say("SURVIVOR\ncarry the power cores to the lift\ngrip a core to hold it", 5f, HuntHud.Blue);
                     break;
                 case Role.Monster:
                     picker.Pick(s.choiceA);
                     GoTo(den);
-                    hud.Say("YOU ARE THE MONSTER\n" + Name(s.choiceA) + "   press A for " + Name(s.choiceB), 6f);
+                    hud.Say("YOU ARE THE MONSTER\n" + Name(s.choiceA) + "   press A for " + Name(s.choiceB) + "\ngrip someone to grab them, then pull", 6f, HuntHud.Red);
                     break;
                 case Role.Caught:
+                    StopRide();
                     picker.Pick(-1);
                     GoTo(den);
-                    hud.Say("CAUGHT!\nyou come back as a Scrap", scrapWait - 0.5f);
+                    hud.Say("CAUGHT!\nyou come back as a Scrap", scrapWait - 0.5f, HuntHud.Red);
                     break;
                 case Role.Scrap:
                     picker.Pick(ScrapBody);
@@ -594,8 +777,8 @@ public class Hunt : MonoBehaviour
         if (s.phase == HuntPhase.Play && seen.phase == HuntPhase.Ready)
         {
             voice.PlayOneShot(begin);
-            if (role == Role.Monster) { GoTo(FarFrom(Role.Survivor)); hud.Say("CATCH THEM", 2f); }
-            else if (role == Role.Survivor) hud.Say("IT'S COMING", 2f);
+            if (role == Role.Monster) { GoTo(FarFrom(Role.Survivor)); hud.Say("YOU ARE THE MONSTER\n" + Clock(TimeLeft) + " LEFT IN THE HUNT", 3.5f, HuntHud.Red); }
+            else if (role == Role.Survivor) hud.Say("YOU ARE THE SURVIVOR\n" + Clock(TimeLeft) + " LEFT IN THE HUNT", 3.5f, HuntHud.Blue);
         }
         if (s.phase == HuntPhase.Lift && seen.phase == HuntPhase.Play)
             hud.Say(role == Role.Survivor ? "THE LIFT HAS POWER\nget on it!" : "THE LIFT HAS POWER\nstop them!", 4f);
@@ -608,6 +791,8 @@ public class Hunt : MonoBehaviour
             if (role == Role.Caught) GoTo(StartSpot(0));
         }
     }
+
+    static string Clock(float seconds) => (int)(seconds + 0.5f) / 60 + ":" + ((int)(seconds + 0.5f) % 60).ToString("00");
 
     public static string Result(HuntState s) => s.result switch
     {

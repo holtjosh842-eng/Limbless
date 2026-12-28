@@ -10,7 +10,7 @@ public static partial class StaffFloorBuilder
     static readonly Color bathTile = ShapeKit.Hex("#C4D8D6"), water = ShapeKit.Hex("#2FA79C"), soil = ShapeKit.Hex("#54663A"), asphalt = ShapeKit.Hex("#3A3E44"), sooty = ShapeKit.Hex("#6E5A50"), office = ShapeKit.Hex("#B9B6A6"), partition = ShapeKit.Hex("#6F7F92"),
         nightBlue = ShapeKit.Hex("#141A33"), brass = ShapeKit.Hex("#B98A3A");
 
-    static Skin Bare(float shade = 1f) => new Skin { high = ShapeKit.Hex("#87979F") * shade, ground = ShapeKit.Hex("#93A4B0") * shade, ground2 = ShapeKit.Hex("#8C9DA9") * shade, roof = ShapeKit.Hex("#5B6872") * shade, frame = ShapeKit.Hex("#5B6872") * shade, skirt = ShapeKit.Hex("#5B6872") * shade };
+    static Skin Bare(float shade = 1f) => new Skin { high = ShapeKit.Hex("#B4BABD") * shade, ground = ShapeKit.Hex("#93A4B0") * shade, ground2 = ShapeKit.Hex("#8C9DA9") * shade, roof = ShapeKit.Hex("#8E979C") * shade, frame = ShapeKit.Hex("#5B6872") * shade, skirt = tar };
 
     static GameObject Block(string material, float x, float y, float z, float w, float h, float d, Color c, MoveSurface.Sound sound = MoveSurface.Sound.Stone, float yaw = 0f, bool grab = false)
     {

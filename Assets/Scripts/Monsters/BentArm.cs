@@ -37,8 +37,8 @@ public class BentArm
                 rest[p] = new Vector4(Mathf.Cos(a) * 0.055f, t * 0.6f, Mathf.Sin(a) * 0.055f, 1f);
                 if (i == Rings || s == Sides) continue;
                 int q = p + Sides + 1;
-                triangles[k++] = p; triangles[k++] = q; triangles[k++] = p + 1;
-                triangles[k++] = p + 1; triangles[k++] = q; triangles[k++] = q + 1;
+                triangles[k++] = p; triangles[k++] = p + 1; triangles[k++] = q;
+                triangles[k++] = p + 1; triangles[k++] = q + 1; triangles[k++] = q;
             }
         mesh.vertices = points;
         mesh.colors32 = colours;

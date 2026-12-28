@@ -157,13 +157,13 @@ public class Sculpt
         }
     }
 
-    public void Box(Vector3 middle, Quaternion turn, Vector3 size, Color colour)
+    public void Box(Vector3 middle, Quaternion turn, Vector3 size, Color colour, float glow = 0f)
     {
         for (int axis = 0; axis < 3; axis++) for (int s = -1; s <= 1; s += 2)
         {
             Vector3 n = Vector3.zero, u = Vector3.zero, v = Vector3.zero;
             n[axis] = s; u[(axis + 1) % 3] = 1f; v[(axis + 2) % 3] = 1f;
-            int C(float a, float b) => Corner(middle + turn * Vector3.Scale(n + u * a + v * b, size * 0.5f), turn * n, colour, 0f, 0f);
+            int C(float a, float b) => Corner(middle + turn * Vector3.Scale(n + u * a + v * b, size * 0.5f), turn * n, colour, 0f, glow);
             Four(C(-1, -1), C(1, -1), C(1, 1), C(-1, 1));
         }
     }

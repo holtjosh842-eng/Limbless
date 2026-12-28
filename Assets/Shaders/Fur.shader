@@ -2,7 +2,7 @@
 // The first texture number is how furry it is, the second how much it glows. Bare parts, like eyes, are shiny.
 Shader "VR Game/Fur"
 {
-    Properties { _BaseColor ("Player's colour", Color) = (1,1,1,1) _Strokes ("Fur strokes", 2D) = "grey" {} _Size ("Strokes per metre", Float) = 5 }
+    Properties { _BaseColor ("Player's colour", Color) = (1,1,1,1) _Strokes ("Fur strokes", 2D) = "grey" {} _Size ("Strokes per metre", Float) = 5 _Rim ("Bright outline", Range(0,1)) = 0 }
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" "RenderType" = "Opaque" }
@@ -13,6 +13,7 @@ Shader "VR Game/Fur"
             half4 _BaseColor;
             float4 _Strokes_ST;
             float _Size;
+            half _Rim;
         CBUFFER_END
         ENDHLSL
         Pass
@@ -57,6 +58,8 @@ Shader "VR Game/Fur"
                 half3 shown = c * light;
                 shown += (1.0h - i.kind.x) * (pow(saturate(dot(n, normalize(sun.direction + see))), 60.0h) * 0.6h + pow(1.0h - saturate(dot(n, see)), 4.0h) * 0.12h) * (1.0h - i.kind.y);
                 shown += i.kind.x * pow(1.0h - saturate(dot(n, see)), 3.0h) * 0.35h * i.colour * light; // soft light in the edge of the fur
+                half edge = 1.0h - saturate(dot(n, see)); // a thin bright line round players, so they stand out from the walls
+                shown += smoothstep(0.8h, 0.97h, edge) * saturate(0.6h + n.y * 0.5h) * _Rim * light;
                 shown = lerp(shown, i.colour * 2.6h, i.kind.y);
                 return half4(MixFog(shown, i.kind.z), 1);
             }

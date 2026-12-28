@@ -205,6 +205,74 @@ public class ShapeKit
         return body;
     }
 
+    /// <summary>Rough rock seen from inside. "air" says how far a point is from the rock; less than zero is open. It ends where the box from low to high ends.</summary>
+    public GameObject Cave(string material, Func<Vector3, float> air, Func<Vector3, Vector3, Color> paint, Vector3 low, Vector3 high, float size)
+    {
+        int nx = Mathf.CeilToInt((high.x - low.x) / size) + 1, ny = Mathf.CeilToInt((high.y - low.y) / size) + 1, nz = Mathf.CeilToInt((high.z - low.z) / size) + 1;
+        var step = new Vector3((high.x - low.x) / (nx - 1), (high.y - low.y) / (ny - 1), (high.z - low.z) / (nz - 1));
+        Vector3 Grid(int x, int y, int z) => low + new Vector3(x * step.x, y * step.y, z * step.z);
+        var far = new float[nx, ny, nz];
+        for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++) for (int z = 0; z < nz; z++) far[x, y, z] = air(Grid(x, y, z));
+        Vector3 Slope(Vector3 p)
+        {
+            const float e = 0.12f;
+            var s = new Vector3(air(p + Vector3.right * e) - air(p - Vector3.right * e), air(p + Vector3.up * e) - air(p - Vector3.up * e), air(p + Vector3.forward * e) - air(p - Vector3.forward * e));
+            return s.sqrMagnitude < 1e-12f ? Vector3.down : s.normalized;
+        }
+        // One corner in every cell the surface goes through
+        var number = new int[nx, ny, nz];
+        var at = new List<Vector3>(); var normal = new List<Vector3>(); var colour = new List<Color>(); var triangles = new List<int>();
+        for (int x = 0; x < nx - 1; x++) for (int y = 0; y < ny - 1; y++) for (int z = 0; z < nz - 1; z++)
+        {
+            number[x, y, z] = -1;
+            Vector3 sum = Vector3.zero;
+            int hits = 0;
+            for (int i = 0; i < 8; i++) for (int axis = 0; axis < 3; axis++)
+            {
+                if ((i >> axis & 1) == 1) continue;
+                int j = i | 1 << axis;
+                float a = far[x + (i & 1), y + (i >> 1 & 1), z + (i >> 2)], b = far[x + (j & 1), y + (j >> 1 & 1), z + (j >> 2)];
+                if (a < 0f == b < 0f) continue;
+                sum += Vector3.Lerp(Grid(x + (i & 1), y + (i >> 1 & 1), z + (i >> 2)), Grid(x + (j & 1), y + (j >> 1 & 1), z + (j >> 2)), a / (a - b));
+                hits++;
+            }
+            if (hits == 0) continue;
+            number[x, y, z] = at.Count;
+            Vector3 p = sum / hits, n = -Slope(p);
+            at.Add(p); normal.Add(n); colour.Add(paint(p, n));
+        }
+        Part part = Get(material);
+        void Face(int a, int b, int c)
+        {
+            Vector3 flat = Vector3.Cross(at[b] - at[a], at[c] - at[a]), out_ = normal[a] + normal[b] + normal[c];
+            if (flat.sqrMagnitude < 1e-12f) return;
+            if (Vector3.Dot(flat, out_) < 0f) { (b, c) = (c, b); flat = -flat; }
+            triangles.Add(a); triangles.Add(b); triangles.Add(c);
+            // Soft light, but each face picks one side for its picture
+            float x = Mathf.Abs(flat.x), y = Mathf.Abs(flat.y), z = Mathf.Abs(flat.z);
+            foreach (int i in new[] { a, b, c })
+            {
+                part.triangles.Add(part.at.Count);
+                part.at.Add(at[i]); part.normal.Add(normal[i]); part.colour.Add(colour[i]);
+                part.uv.Add(y > x && y > z ? new Vector2(at[i].x, at[i].z) : x > z ? new Vector2(at[i].z, at[i].y) : new Vector2(at[i].x, at[i].y));
+            }
+        }
+        void Four(int a, int b, int c, int d) { if (a < 0 || b < 0 || c < 0 || d < 0) return; Face(a, b, c); Face(a, c, d); }
+        for (int x = 1; x < nx - 1; x++) for (int y = 1; y < ny - 1; y++) for (int z = 1; z < nz - 1; z++)
+        {
+            bool open = far[x, y, z] < 0f;
+            if (open != far[x + 1, y, z] < 0f) Four(number[x, y - 1, z - 1], number[x, y, z - 1], number[x, y, z], number[x, y - 1, z]);
+            if (open != far[x, y + 1, z] < 0f) Four(number[x - 1, y, z - 1], number[x, y, z - 1], number[x, y, z], number[x - 1, y, z]);
+            if (open != far[x, y, z + 1] < 0f) Four(number[x - 1, y - 1, z], number[x, y - 1, z], number[x, y, z], number[x - 1, y, z]);
+        }
+        GameObject body = Solid("Cave", Vector3.zero, Quaternion.identity);
+        var mesh = new Mesh { name = "Cave", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+        mesh.SetVertices(at);
+        mesh.SetTriangles(triangles, 0);
+        body.AddComponent<MeshCollider>().sharedMesh = mesh;
+        return body;
+    }
+
     /// <summary>A flat-topped slab with any outline seen from above. Used for ceilings and balconies.</summary>
     public GameObject Slab(string material, Vector3[] outline, float bottom, float top, Color topColour, Color underColour)
     {

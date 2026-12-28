@@ -73,6 +73,8 @@ public static partial class StaffFloorBuilder
         YellowRooms();
         Tunnels();
         Outer();
+        Diggings();
+        ShutterFrames();
 
         var allLamps = zones.SelectMany(z => z.kit.lamps).ToList();
         int corners = 0;
@@ -110,6 +112,7 @@ public static partial class StaffFloorBuilder
         hunt.bot.hearing = 15f;
         hunt.bot.travelSpeed = 4f;
         foreach (Runner worker in Object.FindObjectsByType<Runner>()) worker.jogSpeed = 3.3f; // further to go
+        Shutters();
         place.spots = Spots.Concat(OuterSpots).ToArray();
         Moods();
         zones[0].boxes.Add(new Bounds(new Vector3(0, 18f, 0), new Vector3(12, 19, 12))); // the shaft
@@ -297,7 +300,7 @@ public static partial class StaffFloorBuilder
             Bar("glow", at, Quaternion.identity, new Vector3(0.52f, 0.05f, 0.52f), power > 0 ? ShapeKit.Glow(cool) : darkWall);
         }
         if (power <= 0f) return;
-        kit.lamps.Add(new ShapeKit.Lamp { at = new Vector3(x, y - 0.4f, z), colour = new Color(0.62f, 0.85f, 0.95f) * (power * Dim), reach = reach });
+        kit.lamps.Add(new ShapeKit.Lamp { at = new Vector3(x, y - 0.4f, z), colour = new Color(0.86f, 0.93f, 0.97f) * (power * Dim), reach = reach });
         Halo(new Vector3(x, y - 0.15f, z), Vector3.right * 1.35f, Vector3.forward * 1.35f, new Color(0.7f, 0.95f, 1f, 0.45f));
     }
 
@@ -686,7 +689,7 @@ public static partial class StaffFloorBuilder
         Begin("Cold Store", new Color(0.13f, 0.17f, 0.23f), new Color(0.10f, 0.12f, 0.16f), 0.7f);
         Color wall = ShapeKit.Hex("#9FB6CA"), ground = ShapeKit.Hex("#9FB4C8");
         Shell(24, 66, -9, 9, 0, 8, new Skin { high = wall, ground = ground, ground2 = ground * 0.94f, roof = wall * 0.85f, frame = darkWall },
-            new Door(3, 0, 3.4f, 0, 3), new Door(3, 0, 3.4f, Up, 7), new Door(0, 38, 3.4f, 0, 3), new Door(0, 29, 1.5f, 0, 1.5f), new Door(1, 0, 3.4f, 0, 3.2f));
+            new Door(3, 0, 3.4f, 0, 3), new Door(3, 0, 3.4f, Up, 7), new Door(0, 38, 3.4f, 0, 3), new Door(0, 29, 1.5f, 0, 1.5f), new Door(1, 0, 3.4f, 0, 3.2f), new Door(2, 28.4f, 2.4f, 0, 2.6f));
         // Sloping sides under the ceiling
         foreach (float s in new[] { -1f, 1f })
         {
@@ -933,8 +936,8 @@ public static partial class StaffFloorBuilder
 
     static void Tunnels()
     {
-        Color c = ShapeKit.Hex("#87979F"), dark = ShapeKit.Hex("#5B6872");
-        Skin S(Color? wall = null) => new Skin { high = wall ?? c, ground = ShapeKit.Hex("#93A4B0"), ground2 = ShapeKit.Hex("#8C9DA9"), roof = dark, frame = dark, skirt = dark };
+        Color c = ShapeKit.Hex("#B4BABD"), dark = ShapeKit.Hex("#5B6872");
+        Skin S(Color? wall = null) => new Skin { high = wall ?? c, ground = ShapeKit.Hex("#93A4B0"), ground2 = ShapeKit.Hex("#8C9DA9"), roof = ShapeKit.Hex("#8E979C"), frame = dark, skirt = tar };
         var up = new Color(0.10f, 0.13f, 0.16f); var down = new Color(0.08f, 0.10f, 0.12f);
 
         Begin("Hub East", up, down, 0.7f);
@@ -983,8 +986,8 @@ public static partial class StaffFloorBuilder
         Crate(new Vector3(-41f, 0, -20), 5, 1.2f); Pallets(new Vector3(-39.2f, 0, -36.5f), 12, 4);
 
         Begin("East Way", up, down, 0.75f);
-        Shell(66.5f, 70, -37.7f, 8.2f, 0, 3.4f, S(), new Door(3, 0, 3.4f, 0, 3.2f, true), new Door(3, -36, 3.4f, 0, 3.4f), new Door(3, 6.5f, 2.6f, 0, 3f, true), new Door(1, -20, 3.4f, 0, 3.2f), new Door(1, 5.9f, 3.4f, 0, 3.2f));
-        Shell(26.5f, 66, -37.7f, -34.3f, 0, 3.4f, S(), new Door(1, -36, 3.4f, 0, 3.4f, true), new Door(3, -36, 3.4f, 0, 3.4f, true));
+        Shell(66.5f, 70, -37.7f, 8.2f, 0, 3.4f, S(), new Door(3, 0, 3.4f, 0, 3.2f, true), new Door(3, -36, 3.4f, 0, 3.4f), new Door(3, 6.5f, 2.6f, 0, 3f, true), new Door(3, -13, 2.6f, 0, 2.6f), new Door(1, -20, 3.4f, 0, 3.2f), new Door(1, 5.9f, 3.4f, 0, 3.2f));
+        Shell(26.5f, 66, -37.7f, -34.3f, 0, 3.4f, S(), new Door(1, -36, 3.4f, 0, 3.4f, true), new Door(3, -36, 3.4f, 0, 3.4f, true), new Door(0, 34, 2.6f, 0, 2.6f), new Door(0, 57, 2.6f, 0, 2.6f));
         foreach (float z in new[] { 5f, -3f, -11f, -19f, -27f, -36f }) Twin(68.2f, 3.4f, z, false, z == -11f || z == 5f ? 0f : 1.7f, 3.2f);
         foreach (float x in new[] { 60f, 52f, 44f, 36f }) Twin(x, 3.4f, -36, true, x == 52f ? 0f : 1.7f, 3.2f);
         Panel(29, 3.4f, -36, 1.2f, 1.2f, warm, 1.3f, 2.8f);
@@ -1010,7 +1013,9 @@ public static partial class StaffFloorBuilder
         // Yellow Rooms
         new Vector3(0, 0, -28), new Vector3(-20, 0, -44), new Vector3(-13, 0, -50.5f), new Vector3(0, 0, -53), new Vector3(16, 0, -48.5f), new Vector3(16, 0, -37), new Vector3(23, 0, -48), new Vector3(-20, 0, -34.5f), new Vector3(7.5f, 0, -58.5f),
         // Tunnels
-        new Vector3(-40, 0, 20), new Vector3(-40, 0, 36), new Vector3(-22, 0, 42), new Vector3(-40, 0, -28), new Vector3(68, 0, -8), new Vector3(68, 0, -30), new Vector3(56, 0, -36), new Vector3(33, 0, -36)
+        new Vector3(-40, 0, 20), new Vector3(-40, 0, 36), new Vector3(-22, 0, 42), new Vector3(-40, 0, -28), new Vector3(68, 0, -8), new Vector3(68, 0, -30), new Vector3(56, 0, -36), new Vector3(33, 0, -36),
+        // The Diggings
+        new Vector3(45f, 0, -19f), new Vector3(58.5f, 0, -16f), new Vector3(33.6f, 0, -27f), new Vector3(28.8f, 0, -14f), new Vector3(50f, 0, -29.6f)
     };
 
     static readonly Vector3[] CoreSpots =
@@ -1020,7 +1025,8 @@ public static partial class StaffFloorBuilder
         new Vector3(8.5f, 0.14f, 28.5f), new Vector3(-5f, 0.14f, 48.5f), new Vector3(12.5f, Up + 0.14f, 48.4f), // Chair Room
         new Vector3(-53.8f, 0.14f, 9.2f), new Vector3(-46f, 0.14f, -8f), new Vector3(-33f, 0.14f, 5f), // Long Hall
         new Vector3(-22f, 0.14f, -29.5f), new Vector3(-16f, 0.14f, -57f), new Vector3(12.5f, 0.14f, -53.5f), new Vector3(16.5f, 0.14f, -31f), new Vector3(0f, 0.14f, -50f), // Yellow Rooms
-        new Vector3(16f, Up + 0.14f, 17f), new Vector3(-10.8f, 0.14f, 18.8f) // round the Pit
+        new Vector3(16f, Up + 0.14f, 17f), new Vector3(-10.8f, 0.14f, 18.8f), // round the Pit
+        new Vector3(33f, 0.2f, -28.4f), new Vector3(56.6f, 0.2f, -16.6f), new Vector3(51.4f, 0.2f, -18.2f) // The Diggings
     };
 
     // Every place has to be reachable on foot, or workers and the computer monster would get stuck.
@@ -1122,9 +1128,10 @@ public static partial class StaffFloorBuilder
             A("Car Park", -34.3f, 46.3f, -120.3f, -67.7f, "#15191E", 5, 46, "#707C88", 0.55f),
             A("The Baths", -88.3f, -49.7f, -76.3f, -33.7f, "#5FA39C", 7, 62, "#B5DDD6", 0.85f),
             A("Freight Hall", -112.3f, -63.7f, -26.3f, 12.3f, "#2C343B", 8, 64, "#94A2AE", 0.7f),
-            A("Boiler Works", -82.3f, -47.7f, 17.7f, 70.3f, "#3E2219", 7, 60, "#D09A7E", 0.75f)
+            A("Boiler Works", -82.3f, -47.7f, 17.7f, 70.3f, "#3E2219", 7, 60, "#D09A7E", 0.75f),
+            A("The Diggings", 25.8f, 66.2f, -34.1f, -9.4f, "#17110B", 4, 34, "#B89C78", 0.55f)
         };
-        mood.between = A("Tunnels", 0, 0, 0, 0, "#1C242B", 4, 40, "#73848F", 0.6f);
+        mood.between = A("Tunnels", 0, 0, 0, 0, "#24282C", 5, 44, "#8E959A", 0.65f);
 
         // Snow that falls indoors, and dust in the Pit's daylight
         Drift("Snow", new Vector3(32, 8.6f, 37), new Vector3(23, 0.2f, 21), 260, 42f, 7f, new Color(1f, 1f, 1f, 0.85f), 0.03f, 0.075f, -1.15f);

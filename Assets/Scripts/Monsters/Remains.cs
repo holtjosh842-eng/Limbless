@@ -46,7 +46,7 @@ public class Remains : MonoBehaviour
 
     public static Remains Drop(SurvivorLook model, int who, Pose at, float size, Color colour)
     {
-        if (All.Count >= 4) Destroy(All[0].gameObject);
+        if (All.Count >= 5 && All.Find(r => !r.InHand) is Remains oldest && oldest) Destroy(oldest.gameObject);
         var made = new GameObject("Remains").AddComponent<Remains>();
         made.model = model;
         made.Who = who;
@@ -69,12 +69,14 @@ public class Remains : MonoBehaviour
         if (!thump) thump = Synth.Make("Body Falls", 0.4f, t => Mathf.Sin(2f * Mathf.PI * (75f - 60f * t) * t) * 0.9f * Mathf.Exp(-t * 11f) + (Random.value * 2f - 1f) * 0.2f * Mathf.Exp(-t * 25f));
         skin = new Material(model.fur);
         skin.SetColor("_BaseColor", SurvivorLook.Dirty(colour));
+        skin.SetFloat("_Rim", SurvivorLook.Outline);
 
         SurvivorLook.Frame f = SurvivorLook.FrameOf(at.head, at.headTurn, Vector3.up, size, false);
         Rigidbody chest = Make(Chest, "Chest", f.middle, f.lean, model.bodyMesh, 8f);
         Round(chest, new Vector3(0, -0.02f, 0) * size, 0.13f * size, 0.38f * size, 1);
         Rigidbody head = Make(Head, "Head", at.head - at.headTurn * Vector3.forward * (0.05f * size), at.headTurn, model.headMesh, 2.5f);
         Round(head, Vector3.zero, 0.125f * size, 0f, 1);
+        if (model.hat >= 0 && model.hats != null && model.hats.Length > 0) Mesh_(model.hats[model.hat % model.hats.Length], head.transform).GetComponent<Renderer>().sharedMaterial = model.fur;
         for (int i = 0; i < 2; i++)
         {
             float s = i == 0 ? -1f : 1f;
@@ -153,6 +155,30 @@ public class Remains : MonoBehaviour
 
     public Vector3 PlaceOf(int piece) => pieces[piece].body.worldCenterOfMass;
     public bool Attached(int piece) => pieces[piece].joint;
+    /// <summary>Nothing has come off yet.</summary>
+    public bool Whole => Attached(Head) && Attached(Left) && Attached(Right);
+    /// <summary>Somebody has hold of some part of it.</summary>
+    public bool InHand { get { foreach (Piece piece in pieces) if (piece.hand) return true; return false; } }
+    public Vector3 SpeedOf(int piece) => pieces[piece].body.linearVelocity;
+    public Transform PartOf(int piece) => pieces[piece].body.transform;
+
+    /// <summary>When it is you being held, your own head must not block your view.</summary>
+    public void ShowHead(bool on)
+    {
+        foreach (Renderer part in pieces[Head].body.GetComponentsInChildren<Renderer>()) part.enabled = on;
+    }
+
+    /// <summary>Still alive, so it kicks and swings its arms.</summary>
+    [System.NonSerialized] public bool alive;
+    /// <summary>Held up by the chest, it is turned to face this.</summary>
+    [System.NonSerialized] public Transform facing;
+
+    void Turn(Rigidbody part, Quaternion to)
+    {
+        (to * Quaternion.Inverse(part.rotation)).ToAngleAxis(out float angle, out Vector3 axis);
+        if (angle > 180f) angle -= 360f;
+        if (Mathf.Abs(angle) > 0.5f && !float.IsInfinity(axis.x)) part.angularVelocity = axis * Mathf.Clamp(angle * Mathf.Deg2Rad * 9f, -9f, 9f);
+    }
     public bool HeldBy(int piece, Transform hand) => pieces[piece].hand == hand;
 
     /// <summary>The piece nearest to a hand, or -1 when nothing is in reach.</summary>
@@ -254,6 +280,19 @@ public class Remains : MonoBehaviour
             piece.body.linearVelocity = Vector3.ClampMagnitude(gap / Time.fixedDeltaTime * 0.35f, 14f);
             piece.body.angularVelocity *= 0.85f;
         }
+        if (alive && facing && pieces[Chest].hand)
+        {
+            Vector3 way = Vector3.ProjectOnPlane(facing.position - pieces[Chest].body.position, Vector3.up);
+            if (way.sqrMagnitude > 0.01f)
+            {
+                Turn(pieces[Chest].body, Quaternion.LookRotation(way) * Quaternion.Euler(10f, 0f, 0f));
+                if (pieces[Head].joint && !pieces[Head].hand) Turn(pieces[Head].body, Quaternion.LookRotation(facing.position - pieces[Head].body.position));
+            }
+        }
+        if (alive && InHand)
+            for (int i = Left; i <= Right; i++)
+                if (pieces[i].joint && !pieces[i].hand)
+                    pieces[i].body.AddTorque(new Vector3(Mathf.PerlinNoise(Time.time * 5f, i * 7f) - 0.5f, Mathf.PerlinNoise(Time.time * 4f, i * 13f) - 0.5f, Mathf.PerlinNoise(Time.time * 6f, i * 3f) - 0.5f) * 14f);
         // The rest of the body is a dead weight, so a pull stretches it instead of just dragging it along
         Rigidbody chest = pieces[Chest].body;
         chest.mass = pulled ? 40f : 8f;
@@ -263,6 +302,7 @@ public class Remains : MonoBehaviour
     void Update()
     {
         age += Time.deltaTime;
+        if (InHand) age = Mathf.Min(age, life - 12f);
         if (wounds.Count > 0 && Time.time > nextSpurt)
         {
             nextSpurt = Time.time + 0.06f;

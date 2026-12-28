@@ -107,7 +107,8 @@ public class NetPlayer : NetworkBehaviour
         ready.Value = me && me.look && me.look.power > 0.5f;
         if (me && Vector3.Angle(surface.Value, me.look.surface) > 10f) surface.Value = me.look.surface;
 
-        if (!me || Time.time < nextCatch || (Hunt.On ? !Hunt.Here.Playing : !me.Catches)) return;
+        // In a hunt a monster has to take hold of people; see Ripper. Only Scraps work by touch.
+        if (!me || Time.time < nextCatch || (Hunt.On ? !Hunt.Here.Playing || me.Catches : !me.Catches)) return;
         foreach (NetPlayer other in All)
         {
             if (other == this || (Hunt.On ? other.role.Value != Role.Survivor : other.monster.Value >= 0) || !Reaches(other, me)) continue;
@@ -167,8 +168,10 @@ public class NetPlayer : NetworkBehaviour
     {
         bool known = head.position.y > 0.05f; // no pose has arrived yet
         int body = monster.Value;
-        survivor.gameObject.SetActive(known && body < 0);
+        survivor.gameObject.SetActive(known && body < 0 && role.Value != Role.Held); // held: only the limp body shows
         survivor.colour = Colour;
+        survivor.hat = slot.Value;
+        survivor.title = SurvivorLook.NameOf(slot.Value);
         for (int i = 0; i < looks.Length; i++) looks[i].gameObject.SetActive(known && i == body);
         if (body < 0) return;
         RodBody look = looks[body];
@@ -236,7 +239,7 @@ public class NetPlayer : NetworkBehaviour
         // A little further than the real reach, because both have moved since it was sent.
         bool fair = monster.Value >= 0 && other.monster.Value < 0 && other != this && (other.head.position - head.position).magnitude < 4f;
         if (!fair || Time.time < other.safeUntil) return;
-        if (Hunt.On && (role.Value != Role.Monster || !Hunt.Here.Caught((int)other.OwnerClientId))) return;
+        if (Hunt.On) return;
         other.safeUntil = Time.time + safeTime;
         catches.Value++;
         other.CaughtRpc(other.head.position, other.head.rotation, other.left.position, other.left.rotation, other.right.position, other.right.rotation);
@@ -252,6 +255,42 @@ public class NetPlayer : NetworkBehaviour
         // In a hunt, being caught changes your role, and that moves you.
         if (!Hunt.On) GoTo(AwayFromMonsters());
     }
+
+    // ---- Being grabbed ----
+
+    /// <summary>Host only: a monster took hold of this person.</summary>
+    public void Taken(int by, bool leftHand) => TakenRpc(by, leftHand, head.position, head.rotation, left.position, left.rotation, right.position, right.rotation);
+
+    [Rpc(SendTo.Everyone)]
+    void TakenRpc(int by, bool leftHand, Vector3 at, Quaternion turn, Vector3 leftAt, Quaternion leftTurn, Vector3 rightAt, Quaternion rightTurn)
+    {
+        if (!Hunt.Here) return;
+        survivor.hat = slot.Value;
+        Remains.Drop(survivor, (int)OwnerClientId, new Remains.Pose { head = at, headTurn = turn, left = leftAt, leftTurn = leftTurn, right = rightAt, rightTurn = rightTurn }, survivor.size, Colour);
+        Hunt.Here.Taken((int)OwnerClientId, by, leftHand);
+    }
+
+    [Rpc(SendTo.Everyone)]
+    public void FreedRpc(Vector3 at, Vector3 speed) { if (Hunt.Here) Hunt.Here.Freed((int)OwnerClientId, at, speed); }
+
+    [Rpc(SendTo.Server)]
+    public void TakeRpc(int who, bool leftHand, RpcParams info = default)
+    {
+        if (!Mine_(info)) return;
+        // A little further than the real reach, because both have moved since it was sent.
+        if ((Hunt.Here.HeadOf(who) - head.position).magnitude < 4f) Hunt.Here.Take(who, (int)OwnerClientId, leftHand);
+    }
+
+    [Rpc(SendTo.Server)]
+    public void WriggleRpc(RpcParams info = default) { if (Mine_(info)) Hunt.Here.Free((int)OwnerClientId); }
+
+    // ---- Shutters ----
+
+    [Rpc(SendTo.Server)]
+    public void DoorRpc(byte id, bool shut, RpcParams info = default) { if (Mine_(info)) Shutter.Ask(id, shut); }
+
+    [Rpc(SendTo.Server)]
+    public void BashRpc(byte id, byte hard, RpcParams info = default) { if (Mine_(info) && monster.Value >= 0) Shutter.AskBash(id, hard); }
 
     // ---- Hunt: asking the host ----
 

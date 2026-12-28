@@ -202,12 +202,9 @@ public static class GymBuilder
 
         var sign = new GameObject("Sign").AddComponent<TextMesh>();
         sign.transform.position = new Vector3(0, 7.6f, 19.9f);
-        sign.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        sign.GetComponent<Renderer>().sharedMaterial = sign.font.material;
         sign.anchor = TextAnchor.MiddleCenter;
         sign.alignment = TextAlignment.Center;
-        sign.fontSize = 90;
-        sign.characterSize = 0.09f;
+        PixelLetters.Use(sign, 0.09f);
         picker.sign = sign;
         Network(picker, wire, rust, eye, concrete, core, suit, skin, glove);
 
@@ -226,7 +223,7 @@ public static class GymBuilder
     }
 
     /// <summary>What every character is made of. The colours are in the meshes.</summary>
-    static Material Fur
+    public static Material Fur
     {
         get
         {
@@ -282,6 +279,10 @@ public static class GymBuilder
         var look = Look<SurvivorLook>(name, parent, head, left, right, Fur, Fur, own);
         look.fur = Fur;
         (look.headMesh, look.bodyMesh, look.drop, look.splash, look.stump, look.handLeft, look.handRight) = (GorillaShapes.Head, GorillaShapes.Body, GorillaShapes.Drop, GorillaShapes.Splash, GorillaShapes.Stump, GorillaShapes.Hand(true), GorillaShapes.Hand(false));
+        look.hats = new Mesh[GorillaShapes.Hats];
+        for (int i = 0; i < look.hats.Length; i++) look.hats[i] = GorillaShapes.Hat(i);
+        look.letters = PixelLetters.Font;
+        look.lettersInk = PixelLetters.Ink;
         look.gameObject.SetActive(true);
         return look;
     }
@@ -452,21 +453,10 @@ public static class GymBuilder
         var label = new GameObject("Label " + text).AddComponent<TextMesh>();
         label.transform.SetParent(parent, false);
         label.transform.localPosition = at;
-        label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        label.GetComponent<Renderer>().sharedMaterial = label.font.material;
         label.anchor = TextAnchor.MiddleCenter;
         label.alignment = TextAlignment.Center;
-        label.fontSize = 90;
-        label.characterSize = size;
+        PixelLetters.Use(label, size);
         label.text = text;
-        const string path = MaterialFolder + "/Text.mat";
-        var solid = AssetDatabase.LoadAssetAtPath<Material>(path);
-        if (!solid)
-        {
-            solid = new Material(Shader.Find("VR Game/Solid Text"));
-            AssetDatabase.CreateAsset(solid, path);
-        }
-        label.gameObject.AddComponent<SolidText>().material = solid;
         return label;
     }
 

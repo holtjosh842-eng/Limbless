@@ -19,25 +19,37 @@ public class HuntHud : MonoBehaviour
     }
 
     /// <summary>Shows a message in front of the player. It stays where it appears, because text stuck to your face feels awful.</summary>
-    public void Say(string text, float seconds)
+    public void Say(string text, float seconds, string top = "#FFE9B8")
     {
-        banner.text = text;
+        int cut = text.IndexOf('\n');
+        if (cut < 0) cut = text.Length;
+        banner.text = "<color=" + top + ">" + text.Substring(0, cut) + "</color>" + text.Substring(cut);
         float widest = 0f;
         int lines = 0;
         foreach (string line in text.Split('\n'))
         {
-            float wide = 0f;
-            foreach (char letter in line) wide += char.IsUpper(letter) ? 0.043f : 0.029f;
-            widest = Mathf.Max(widest, wide);
+            widest = Mathf.Max(widest, line.Length * 0.037f);
             lines++;
         }
-        bannerPlate.localScale = new Vector3(widest + 0.14f, lines * 0.085f + 0.08f, 0.02f);
+        bannerPlate.localScale = new Vector3(widest + 0.12f, lines * 0.068f + 0.08f, 0.02f);
         bannerUntil = Time.time + seconds;
         banner.gameObject.SetActive(true);
         place = 2; // wait for any teleport to finish
     }
 
     int place;
+    public const string Red = "#FF3A2E", Blue = "#4FA8FF";
+    int called;
+
+    // Everyone hears how long is left: every minute, then at 30 and 10 seconds
+    void CallTime(HuntState s, int left, string clock)
+    {
+        bool mark = s.phase == HuntPhase.Play && (left % 60 == 0 || left == 30 || left == 10) && left > 0;
+        if (!mark) { called = 0; return; }
+        if (called == left || banner.gameObject.activeSelf) return;
+        called = left;
+        Say(clock + "\nLEFT IN THE HUNT", 2.6f, left <= 30 ? Red : "#FFFFFF");
+    }
 
     public void Show(Hunt hunt, HuntState s, Role role)
     {
@@ -51,6 +63,7 @@ public class HuntHud : MonoBehaviour
                 place = Mathf.Max(0, place - 1);
                 Vector3 at = body.head.position + ahead * 1.7f ;
                 if (Physics.Raycast(body.head.position, ahead, out RaycastHit wall, 1.9f, 1, QueryTriggerInteraction.Ignore)) at -= ahead * Mathf.Min(1.2f, 1.9f - wall.distance);
+                if (hunt.Riding) at = body.head.position + ahead * 0.75f + Vector3.up * 0.36f; // over the monster's head
                 banner.transform.SetPositionAndRotation(at, Quaternion.LookRotation(ahead));
             }
             if (Time.time > bannerUntil) banner.gameObject.SetActive(false);
@@ -60,6 +73,7 @@ public class HuntHud : MonoBehaviour
         if (wristPlate.gameObject.activeSelf != on) wristPlate.gameObject.SetActive(on);
         int left = Mathf.CeilToInt(hunt.TimeLeft);
         string clock = left / 60 + ":" + (left % 60).ToString("00");
+        if (on) CallTime(s, left, clock);
         string now = !on ? "" : s.phase switch
         {
             HuntPhase.Ready => "STARTS IN " + left,

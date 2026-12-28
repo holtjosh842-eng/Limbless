@@ -11,6 +11,9 @@ public class NetMatch : NetworkBehaviour
     /// <summary>One bit for each weak wall that is down.</summary>
     public readonly NetworkVariable<int> brokenWalls = new NetworkVariable<int>();
 
+    /// <summary>The shutters: one bit each for shut and for smashed, and two bits each for how often it was hit.</summary>
+    public readonly NetworkVariable<int> shut = new NetworkVariable<int>(), smashed = new NetworkVariable<int>(), hits = new NetworkVariable<int>();
+
     /// <summary>The round of Hunt being played.</summary>
     public readonly NetworkVariable<HuntState> hunt = new NetworkVariable<HuntState>();
 
@@ -34,6 +37,10 @@ public class NetMatch : NetworkBehaviour
         int mask = 0;
         foreach (WeakWall wall in WeakWall.All) if (wall.Broken) mask |= 1 << wall.id;
         brokenWalls.Value = mask;
+        Shutter.Pack(out int s, out int b, out int h);
+        shut.Value = s;
+        smashed.Value = b;
+        hits.Value = h;
     }
 
     static void Show(int before, int now)

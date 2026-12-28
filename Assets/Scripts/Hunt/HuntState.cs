@@ -2,7 +2,7 @@ using System;
 using Unity.Netcode;
 using UnityEngine;
 
-public enum Role : byte { None, Survivor, Monster, Caught, Scrap, Escaped }
+public enum Role : byte { None, Survivor, Monster, Caught, Scrap, Escaped, Held }
 public enum HuntPhase : byte { Off, Ready, Play, Lift, Over }
 public enum HuntResult : byte { None, Escaped, AllCaught, TimeUp, LiftEmpty, MonsterLeft }
 

@@ -43,7 +43,10 @@ public class Ripper : MonoBehaviour
                 continue;
             }
             body[h] = null;
-            if (!can || !pressed) continue;
+            if (!can || !hand.gripHeld) continue;
+            // Someone alive: holding the grip is enough, so you can grab in the middle of a leap
+            if (Hunt.On && Hunt.Here.TryGrab(at, reach + 0.28f + picker.Current.ExtraReach * 0.3f, h == 0)) continue;
+            if (!pressed) continue;
             float best = reach + picker.Current.ExtraReach * 0.3f;
             foreach (Remains one in Remains.All)
             {
@@ -58,6 +61,15 @@ public class Ripper : MonoBehaviour
             Held?.Invoke(body[h].Who, piece[h], h == 0, true, Vector3.zero);
             Monster.Buzz(h == 0 ? XRNode.LeftHand : XRNode.RightHand, 0.5f, 0.06f);
         }
+    }
+
+    /// <summary>The host says you have hold of someone.</summary>
+    public void Adopt(Remains one, bool leftHand)
+    {
+        int h = leftHand ? 0 : 1;
+        body[h] = one;
+        piece[h] = Remains.Chest;
+        Monster.Buzz(leftHand ? XRNode.LeftHand : XRNode.RightHand, 1f, 0.12f);
     }
 
     void LetGo(int h)

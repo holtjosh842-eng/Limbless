@@ -13,7 +13,7 @@ public class HuntBot : MonoBehaviour
     public RodBody look;
     public float prowlSpeed = 2.3f, chaseSpeed = 4.3f, sight = 14f, hearing = 12f, catchDistance = 0.85f;
     [Tooltip("Seconds of warning before a pounce, and the rest after one.")] public float warning = 0.65f, rest = 2f;
-    [Tooltip("Seconds it stands over someone it caught, so the others can get away.")] public float gloat = 4f;
+    [Tooltip("Seconds it spends on someone it caught, so the others can get away.")] public float gloat = 5f;
     [Tooltip("Extra chase speed once every core is in, and for each time in a row you got away.")] public float angrier = 0.3f, learns = 0.15f;
     [Tooltip("How far ahead of a running survivor it aims: 0 is where they are, 1 is exactly where they will be.")] public float lead = 0.65f;
 
@@ -58,6 +58,7 @@ public class HuntBot : MonoBehaviour
         warn = leap = -1f;
         tired = 1f;
         victim = null;
+        busy = false;
         grabLeft = grabRight = null;
         head.position = feet + Vector3.up * 1f;
         left.position = right.position = head.position;
@@ -80,6 +81,14 @@ public class HuntBot : MonoBehaviour
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
         tired -= dt;
         FindPrey();
+        if (busy && !victim)
+        {
+            // They got loose: it stands there, puzzled
+            busy = false;
+            grabLeft = grabRight = null;
+            tired = 2.5f;
+            idle = 1.4f;
+        }
         if (victim) TearApart(dt);
         else if (leap >= 0f) Leaping(dt);
         else if (warn >= 0f) Warning(dt);
@@ -90,61 +99,59 @@ public class HuntBot : MonoBehaviour
         {
             Vector3 gap = hunt.HeadOf(id) - head.position;
             if (new Vector2(gap.x, gap.z).magnitude > catchDistance || Mathf.Abs(gap.y + 0.22f) > 0.9f || !Clear(hunt.HeadOf(id))) continue;
-            if (hunt.Caught(id)) Got(id);
+            if (hunt.Take(id, Hunt.Robot, false)) Got(id);
             break;
         }
     }
 
     Remains victim;
-    float torn;
+    float torn, bashing;
+    bool busy;
     Vector3? grabLeft, grabRight;
 
-    // Stands over the body, pulls both arms off, then the head
+    // Lifts them up to its face for a good look, which is the time to wriggle free. Then an arm, then the head.
     void TearApart(float dt)
     {
+        const float look_ = 2.4f;
         float was = torn;
         torn += dt;
         bool At(float when) => was < when && torn >= when;
-        Vector3 chest = victim.PlaceOf(Remains.Chest), flat = Vector3.ProjectOnPlane(chest - feet, Vector3.up);
-        if (flat.sqrMagnitude > 0.01f) facing = Vector3.Slerp(facing, flat.normalized, 1f - Mathf.Exp(-dt * 8f)).normalized;
-        if (flat.magnitude > 0.75f && torn < 2f) Walker.Step(ref feet, flat.normalized * (2.5f * dt));
-        Vector3 side = Vector3.Cross(Vector3.up, facing), front = feet + facing * 0.6f;
-        float pull = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 1.7f, torn));
-        // Whichever arm is on that side
-        int nearLeft = Vector3.Dot(victim.PlaceOf(Remains.Left) - victim.PlaceOf(Remains.Right), side) < 0f ? Remains.Left : Remains.Right, nearRight = Remains.Left + Remains.Right - nearLeft;
-        if (torn < 0.9f)
-        {
-            grabLeft = victim.PlaceOf(nearLeft);
-            grabRight = victim.PlaceOf(nearRight);
-        }
-        else if (torn < 2.2f)
-        {
-            grabLeft = front + side * (-0.25f - 0.6f * pull) + Vector3.up * (0.4f + 0.5f * pull);
-            grabRight = front + side * (0.25f + 0.6f * pull) + Vector3.up * (0.4f + 0.5f * pull);
-        }
-        else if (torn < 2.7f) grabLeft = grabRight = victim.PlaceOf(Remains.Head);
-        else grabLeft = grabRight = front + Vector3.up * (0.4f + 0.9f * Mathf.InverseLerp(2.7f, 3.2f, torn));
+        Vector3 side = Vector3.Cross(Vector3.up, facing), front = feet + facing * 0.76f + Vector3.up * 0.82f;
+        // Turns to where there is room, so it doesn\x27t hold them in a wall
+        if (Physics.Raycast(feet + Vector3.up, facing, 1.3f, 1, QueryTriggerInteraction.Ignore)) facing = Quaternion.Euler(0f, dt * 220f, 0f) * facing;
+        float up = Mathf.SmoothStep(0f, 1f, torn / 0.7f), shiver = torn > 1.2f && torn < look_ ? 0.035f : 0f;
+        grabRight = Vector3.Lerp(right.position, front + side * 0.08f + new Vector3(Mathf.Sin(torn * 47f), Mathf.Sin(torn * 61f), 0f) * shiver, Mathf.Max(0.15f, up));
+        if (At(1.2f)) voice.PlayOneShot(breath);
+        if (torn < look_) { grabLeft = front - side * 0.5f - Vector3.up * 0.3f; return; }
 
-        if (At(0.9f)) { holdsLeft = nearLeft; holdsRight = nearRight; victim.Hold(holdsLeft, left); victim.Hold(holdsRight, right); voice.PlayOneShot(ready); }
-        if (At(1.55f)) victim.Rip(holdsLeft);
-        if (At(1.7f)) victim.Rip(holdsRight);
-        if (At(2.2f)) { victim.Release(holdsLeft, -side * 3f + Vector3.up * 2f); victim.Release(holdsRight, side * 3f + Vector3.up * 2f); }
-        if (At(2.7f)) victim.Hold(Remains.Head, right);
-        if (At(3.1f)) { victim.Rip(Remains.Head); voice.PlayOneShot(breath); }
-        if (torn < gloat - 0.2f) return;
-        if (victim.HeldBy(Remains.Head, right)) victim.Release(Remains.Head, facing * 4f + Vector3.up * 2.5f);
+        if (At(look_)) { nearLeft = Vector3.Dot(victim.PlaceOf(Remains.Left) - victim.PlaceOf(Remains.Right), side) < 0f ? Remains.Left : Remains.Right; voice.PlayOneShot(ready); }
+        if (torn < 2.65f) grabLeft = victim.PlaceOf(nearLeft);
+        else if (torn < 3.3f) grabLeft = Vector3.Lerp(front - side * 0.3f, front - side * 1.05f + Vector3.down * 0.15f, Mathf.InverseLerp(2.65f, 3.1f, torn));
+        else if (torn < 3.75f) grabLeft = victim.PlaceOf(Remains.Head);
+        else grabLeft = front + Vector3.up * (0.2f + 0.9f * Mathf.InverseLerp(3.75f, 4.15f, torn)) - side * 0.1f;
+
+        if (At(2.65f)) victim.Hold(nearLeft, left);
+        if (At(3f)) victim.Rip(nearLeft);
+        if (At(3.3f)) victim.Release(nearLeft, -side * 4f + Vector3.up * 2f);
+        if (At(3.75f)) victim.Hold(Remains.Head, left);
+        if (At(4.05f)) { victim.Rip(Remains.Head); voice.PlayOneShot(breath); }
+        if (torn < gloat - 0.3f) return;
+        if (victim.HeldBy(Remains.Head, left)) victim.Release(Remains.Head, facing * 4f + Vector3.up * 2.5f);
+        if (victim.HeldBy(Remains.Chest, right)) victim.Release(Remains.Chest, facing * 2.5f + Vector3.up);
         victim = null;
+        busy = false;
         grabLeft = grabRight = null;
     }
 
-    int holdsLeft, holdsRight;
+    int nearLeft;
 
     void Got(int id)
     {
         target = -1;
         tired = idle = gloat;
         torn = 0f;
-        victim = hunt.LeaveBody(id);
+        victim = Remains.Of(id);
+        busy = victim;
     }
 
     bool Clear(Vector3 to) => !Physics.Linecast(head.position, to, 1, QueryTriggerInteraction.Ignore);
@@ -211,6 +218,21 @@ public class HuntBot : MonoBehaviour
             if (target < 0) goal = hunt.Prowl();
             return;
         }
+        Shutter door = Shutter.Ahead(feet, way, 1f);
+        if (door)
+        {
+            // No thumbs for buttons, so it breaks the door down
+            facing = Vector3.Slerp(facing, way, 1f - Mathf.Exp(-dt * 8f)).normalized;
+            Vector3 at = feet + facing * 0.75f + Vector3.up * 1.1f, side = Vector3.Cross(Vector3.up, facing) * 0.35f;
+            float before = bashing;
+            bashing += dt;
+            float swing = Mathf.Abs(Mathf.Sin(bashing / 0.85f * Mathf.PI));
+            grabLeft = at - side - facing * (0.6f * swing) + Vector3.up * (0.5f * swing);
+            grabRight = at + side - facing * (0.6f * swing) + Vector3.up * (0.5f * swing);
+            if ((int)(before / 0.85f) != (int)(bashing / 0.85f)) Shutter.AskBash(door.id, 1);
+            return;
+        }
+        if (bashing > 0f) { bashing = 0f; grabLeft = grabRight = null; }
         float speed = target >= 0 ? Chase : flat.magnitude > 14f ? Mathf.Max(prowlSpeed, travelSpeed) : prowlSpeed; // it lopes when it has far to go
         facing = Vector3.Slerp(facing, way, 1f - Mathf.Exp(-dt * 7f)).normalized;
         Walker.Step(ref feet, way * (speed * dt));
