@@ -1,6 +1,6 @@
 # How online play works
 
-- Unity 6000.7.1f1, Netcode for GameObjects 3.3.1, Unity Transport 6.7.0 (see `Packages/packages-lock.json`). Up to 8 players (`Online.MaxPlayers`), 30 updates a second (`GymBuilder.Network`).
+- Unity 6000.7.1f1, Netcode for GameObjects 3.3.1, Unity Transport 6.7.0 Multiplayer Services 2.6.0 (see `Packages/packages-lock.json`). Up to 8 players (`Online.MaxPlayers`), 30 updates a second (`GymBuilder.Network`).
 - **One player hosts.** Fine for friends. Ranked play would need paid servers, because a host can cheat.
 - **Why this package:** each player moves only themselves, so nothing needs the rewinding that Netcode for Entities offers. Its auto-start is off in `Assets/NetcodeConfig.asset`.
 
@@ -13,8 +13,10 @@
 | Broken walls | host | `NetMatch.brokenWalls` |
 | Slam, sounds, caught | one-off messages | `SlamRpc`, `HeardRpc`, `CaughtRpc` |
 
-Not online yet: practice workers (switched off, real players replace them), join codes, voice, a way to host or join from inside the headset.
+**Rooms:** `Online` opens a private room (not listed anywhere) and gets a six-character code; friends type it on the `OnlineBoard`. Traffic goes through Unity's relay, so players don't see each other's internet address. Sign-in is anonymous: no name, email or password. The project is linked to the Unity Cloud project "VRGame", marked as aimed at under-13s.
 
-Testing: scenario `Assets/Settings/PlayMode/TwoPlayers.asset` starts a second copy of the game. `CloneSetup` keeps that copy off the headset. H hosts, J joins, L leaves.
+Not online yet: practice workers (switched off, real players replace them), voice.
 
-Checked on 2026-12-27 with two copies on one PC: both see the same positions, monsters, walls and catches; slams throw the other player; walls block catches; late joining, leaving and the host leaving work; smooth at 207 ms ping with 3% loss.
+Testing: scenario `Assets/Settings/PlayMode/TwoPlayers.asset` starts a second copy of the game. `CloneSetup` keeps that copy off the headset.
+
+Checked on 2026-12-27 with two copies on one PC, both directly and through the relay with a code: both see the same positions, monsters, walls and catches; slams throw the other player; walls block catches; late joining, leaving and the host leaving work; smooth at 207 ms ping with 3% loss.

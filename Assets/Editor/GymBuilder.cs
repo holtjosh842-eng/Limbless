@@ -303,7 +303,6 @@ public static class GymBuilder
         network.NetworkConfig ??= new NetworkConfig();
         network.NetworkConfig.NetworkTransport = transport;
         network.NetworkConfig.PlayerPrefab = personPrefab;
-        network.NetworkConfig.ConnectionApproval = true;
         network.NetworkConfig.EnableSceneManagement = false; // one room, and everyone already has it
         network.NetworkConfig.TickRate = 30;
         network.NetworkConfig.Prefabs.NetworkPrefabsLists.Clear();
@@ -312,6 +311,72 @@ public static class GymBuilder
         online.network = network;
         online.picker = picker;
         online.matchPrefab = roomPrefab;
+        Board(online, picker.body);
+    }
+
+    // On the right as you start. Everything on it is low, because players are close to the floor.
+    static void Board(Online online, ArmLocomotion body)
+    {
+        Material back = Mat("Board", new Color(0.12f, 0.13f, 0.16f)), key = Mat("Key", new Color(0.30f, 0.34f, 0.42f)), lit = Mat("Key Lit", new Color(0.95f, 0.80f, 0.25f));
+        foreach (Material m in new[] { back, key, lit }) m.SetTexture("_BaseMap", null);
+
+        var board = new GameObject("Online Board").AddComponent<OnlineBoard>();
+        board.transform.SetPositionAndRotation(new Vector3(3.4f, 0, -6.5f), Quaternion.Euler(0, 90, 0));
+        board.online = online;
+        board.body = body;
+        board.normal = key;
+        board.pressed = lit;
+        Plate(board.transform, "Back", new Vector3(0, 0.85f, 0.05f), new Vector3(1.75f, 1.5f, 0.04f), back);
+        board.screen = Label(board.transform, "", new Vector3(0, 1.36f, 0.02f), 0.0095f);
+
+        var keys = new System.Collections.Generic.List<OnlineBoard.Key>();
+        void Add(string name, float x, float y, float width)
+        {
+            Transform plate = Plate(board.transform, "Key " + name, new Vector3(x, y, 0.015f), new Vector3(width, 0.15f, 0.03f), key).transform;
+            Label(board.transform, name, new Vector3(x, y, -0.005f), 0.012f);
+            keys.Add(new OnlineBoard.Key { name = name, plate = plate, half = new Vector2(width / 2f + 0.01f, 0.085f) });
+        }
+        const string letters = "1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        for (int i = 0; i < letters.Length; i++) Add(letters[i].ToString(), (i % 9 - 4) * 0.18f, 1.0f - i / 9 * 0.17f, 0.16f);
+        Add("HOST", -0.55f, 0.27f, 0.5f);
+        Add("DEL", 0f, 0.27f, 0.4f);
+        Add("LEAVE", 0.55f, 0.27f, 0.5f);
+        board.keys = keys.ToArray();
+    }
+
+    static GameObject Plate(Transform parent, string name, Vector3 at, Vector3 size, Material material)
+    {
+        var plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        plate.name = name;
+        Object.DestroyImmediate(plate.GetComponent<Collider>());
+        plate.transform.SetParent(parent, false);
+        plate.transform.localPosition = at;
+        plate.transform.localScale = size;
+        plate.GetComponent<Renderer>().sharedMaterial = material;
+        return plate;
+    }
+
+    static TextMesh Label(Transform parent, string text, Vector3 at, float size)
+    {
+        var label = new GameObject("Label " + text).AddComponent<TextMesh>();
+        label.transform.SetParent(parent, false);
+        label.transform.localPosition = at;
+        label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        label.GetComponent<Renderer>().sharedMaterial = label.font.material;
+        label.anchor = TextAnchor.MiddleCenter;
+        label.alignment = TextAlignment.Center;
+        label.fontSize = 90;
+        label.characterSize = size;
+        label.text = text;
+        const string path = MaterialFolder + "/Text.mat";
+        var solid = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (!solid)
+        {
+            solid = new Material(Shader.Find("VR Game/Solid Text"));
+            AssetDatabase.CreateAsset(solid, path);
+        }
+        label.gameObject.AddComponent<SolidText>().material = solid;
+        return label;
     }
 
     static GameObject Prefab(GameObject source, string path)
