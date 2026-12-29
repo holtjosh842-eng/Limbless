@@ -21,6 +21,8 @@ public class Online : MonoBehaviour
 
     /// <summary>The code friends type to get in, or empty.</summary>
     public string Code => session != null ? session.Code : "";
+    /// <summary>The room's own long name, or empty. Only people in the room know it.</summary>
+    public string RoomId => session != null ? session.Id : "";
     public bool Busy { get; private set; }
     public bool InRoom => session != null;
     /// <summary>What to tell the player, in plain words.</summary>
@@ -53,6 +55,7 @@ public class Online : MonoBehaviour
             if (UnityServices.State != ServicesInitializationState.Initialized) await UnityServices.InitializeAsync();
             // No name, email or password: just a random number for this device.
             if (!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
+            await Voice.AskForMicrophone(); // first, because the question covers the game
             session = await enter();
             session.Deleted += Gone;
             session.RemovedFromSession += Gone;

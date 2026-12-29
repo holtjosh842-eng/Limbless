@@ -51,10 +51,26 @@ public class OnlineBoard : MonoBehaviour
             if (key.flash <= 0f) key.plate.GetComponent<Renderer>().sharedMaterial = normal;
         }
 
-        string text = online.InRoom ? "TELL YOUR FRIENDS THIS CODE\n" + online.Code + "\nplayers: " + NetPlayer.All.Count
+        string text = online.InRoom ? Room()
             : online.Busy ? online.Status
             : (online.Status != "" ? online.Status : "PLAY WITH FRIENDS") + "\npush HOST, or type a friend's code\n" + Typed.PadRight(codeLength, '_');
         if (screen.text != text) screen.text = text;
+    }
+
+    // Who is here, and who you aren't listening to
+    string Room()
+    {
+        string text = "CODE " + online.Code + "    " + (Voice.Here ? Voice.Here.Text : "") + "\n";
+        int shown = 0;
+        for (int slot = 0; slot < Online.MaxPlayers; slot++)
+        {
+            NetPlayer person = NetPlayer.All.Find(p => p.slot.Value == slot);
+            if (!person) continue;
+            if (shown > 0) text += shown % 3 == 0 ? "\n" : "  ";
+            shown++;
+            text += (slot + 1) + ":" + (person == NetPlayer.Mine ? "YOU" : Voice.Here && Voice.Here.IsMuted(person) ? "MUTED" : SurvivorLook.NameOf(slot));
+        }
+        return text + (shown > 1 ? "\npush a number to mute them" : "\ntell your friends this code");
     }
 
     // The front of the board faces its own -z. A key is pressed when a hand goes through it from the front.
@@ -81,6 +97,13 @@ public class OnlineBoard : MonoBehaviour
     public void Press(string key)
     {
         if (key == "LEAVE") { _ = online.Leave(); return; }
+        if (key == "MIC") { if (Voice.Here) Voice.Here.SetMic(!Voice.Here.MicOn); return; }
+        if (online.InRoom && Voice.Here && int.TryParse(key, out int number))
+        {
+            NetPlayer person = NetPlayer.All.Find(p => p.slot.Value == number - 1);
+            if (person) Voice.Here.ToggleMute(person);
+            return;
+        }
         if (online.Busy || online.InRoom) return;
         if (key == "HOST") _ = online.Host();
         else if (key == "DEL") Typed = Typed.Length > 0 ? Typed.Substring(0, Typed.Length - 1) : "";

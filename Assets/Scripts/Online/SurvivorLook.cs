@@ -17,6 +17,8 @@ public class SurvivorLook : RodBody
     /// <summary>Which hat, or -1 for none, and the name that floats over it.</summary>
     [System.NonSerialized] public int hat = -1;
     [System.NonSerialized] public string title = "";
+    /// <summary>Speaking right now, so the name lights up.</summary>
+    [System.NonSerialized] public bool talking;
 
     static readonly string[] names = { "MUDGE", "BISCUIT", "WOBBLES", "TURNIP", "CRUMPET", "GRAVY", "NOODLE", "PICKLE" };
     public static string NameOf(int slot) => names[Mathf.Max(0, slot) % names.Length] + (slot >= names.Length ? " " + (slot / names.Length + 1) : "");
@@ -79,6 +81,7 @@ public class SurvivorLook : RodBody
             label.characterSize = 0.075f;
         }
         if (label.text != title) label.text = title;
+        label.color = talking ? new Color(0.35f, 1f, 0.45f) : Color.white;
         Camera eye = Camera.main;
         if (!eye) return;
         Vector3 at = head.position + Vector3.up * (0.42f * size + 0.06f), to = at - eye.transform.position;

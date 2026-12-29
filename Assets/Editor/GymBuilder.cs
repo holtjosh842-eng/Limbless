@@ -427,6 +427,9 @@ public static class GymBuilder
         online.network = network;
         online.picker = picker;
         online.matchPrefab = roomPrefab;
+        var voice = manager.AddComponent<Voice>();
+        voice.online = online;
+        voice.picker = picker;
         Board(online, picker.body);
     }
 
@@ -443,7 +446,7 @@ public static class GymBuilder
         board.normal = key;
         board.pressed = lit;
         Plate(board.transform, "Back", new Vector3(0, 0.85f, 0.05f), new Vector3(1.75f, 1.5f, 0.04f), back);
-        board.screen = Label(board.transform, "", new Vector3(0, 1.36f, 0.02f), 0.0095f);
+        board.screen = Label(board.transform, "", new Vector3(0, 1.36f, 0.02f), 0.0084f);
 
         var keys = new System.Collections.Generic.List<OnlineBoard.Key>();
         void Add(string name, float x, float y, float width)
@@ -454,9 +457,10 @@ public static class GymBuilder
         }
         const string letters = "1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         for (int i = 0; i < letters.Length; i++) Add(letters[i].ToString(), (i % 9 - 4) * 0.18f, 1.0f - i / 9 * 0.17f, 0.16f);
-        Add("HOST", -0.55f, 0.27f, 0.5f);
-        Add("DEL", 0f, 0.27f, 0.4f);
-        Add("LEAVE", 0.55f, 0.27f, 0.5f);
+        Add("HOST", -0.61f, 0.27f, 0.37f);
+        Add("DEL", -0.2f, 0.27f, 0.37f);
+        Add("MIC", 0.2f, 0.27f, 0.37f);
+        Add("LEAVE", 0.61f, 0.27f, 0.37f);
         board.keys = keys.ToArray();
     }
 

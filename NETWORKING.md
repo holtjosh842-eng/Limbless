@@ -19,7 +19,9 @@
 
 **Rooms:** `Online` opens a private room (not listed anywhere) and gets a six-character code; friends type it on the `OnlineBoard`. Traffic goes through Unity's relay, so players don't see each other's internet address. Sign-in is anonymous: no name, email or password. The project is linked to the Unity Cloud project "VRGame", marked as aimed at under-13s.
 
-Not online yet: practice workers (switched off, real players replace them), voice.
+Not online yet: practice workers (switched off, real players replace them).
+
+**Voice (2026-12-28):** `Voice` uses Vivox (Unity's voice service, not the relay and not the host). The channel is `room-` plus the session id, which only people in the room know. `NetPlayer.voiceId` (the anonymous sign-in id) says which body a voice belongs to. Voices play from Vivox participant taps through Unity audio, so distance, walls and monster pitch are ours. Microphone off means muted and transmission mode None. To test without a microphone: pick the "No Device" input and use `StartAudioInjection` with a 48 kHz mono WAV.
 
 Testing: scenario `Assets/Settings/PlayMode/TwoPlayers.asset` starts a second copy of the game. `CloneSetup` keeps that copy off the headset.
 

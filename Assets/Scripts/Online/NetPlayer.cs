@@ -1,6 +1,9 @@
 using System.Collections.Generic;
+using Unity.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Components;
+using Unity.Services.Authentication;
+using Unity.Services.Core;
 using UnityEngine;
 using UnityEngine.XR;
 
@@ -30,6 +33,9 @@ public class NetPlayer : NetworkBehaviour
     public readonly NetworkVariable<Role> role = new NetworkVariable<Role>();
     public readonly NetworkVariable<int> catches = new NetworkVariable<int>();
 
+    /// <summary>Tells the others which voice belongs to this body. A random number, not a name.</summary>
+    public readonly NetworkVariable<FixedString64Bytes> voiceId = new NetworkVariable<FixedString64Bytes>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
     static readonly Color[] colours =
     {
         new Color(0.50f, 0.20f, 0.90f), new Color(0.06f, 0.62f, 0.14f), new Color(0.95f, 0.42f, 0.08f), new Color(0.10f, 0.38f, 0.92f),
@@ -58,6 +64,7 @@ public class NetPlayer : NetworkBehaviour
         if (IsServer) slot.Value = FreeSlot();
         if (!IsOwner) return;
         Mine = this;
+        if (UnityServices.State == ServicesInitializationState.Initialized && AuthenticationService.Instance.IsSignedIn) voiceId.Value = AuthenticationService.Instance.PlayerId;
         Monster.Heard += Send;
         tonne.Slammed += SendSlam;
         HandSounds.Tapped += SendTap;

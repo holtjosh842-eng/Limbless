@@ -10,6 +10,7 @@
     "com.unity.pipeline": "1.2.0",
     "com.unity.render-pipelines.universal": "17.7.0",
     "com.unity.services.multiplayer": "2.6.0",
+    "com.unity.services.vivox": "16.14.0",
     "com.unity.ugui": "2.7.0",
     "com.unity.xr.interaction.toolkit": "3.7.0",
     "com.unity.xr.management": "6.0.0",
