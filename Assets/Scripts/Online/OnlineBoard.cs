@@ -87,7 +87,7 @@ public class OnlineBoard : MonoBehaviour
             wait = 0.12f;
             key.flash = 0.2f;
             key.plate.GetComponent<Renderer>().sharedMaterial = pressed;
-            voice.PlayOneShot(click);
+            voice.PlayOneShot(Sounds.Any(click));
             Monster.Buzz(node, 0.5f, 0.05f);
             Press(key.name);
             return;

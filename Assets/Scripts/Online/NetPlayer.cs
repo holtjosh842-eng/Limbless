@@ -59,8 +59,8 @@ public class NetPlayer : NetworkBehaviour
         picker = FindAnyObjectByType<MonsterPicker>();
         tonne = picker.GetComponent<Tonne>();
         voice = head.gameObject.AddComponent<AudioSource>();
-        voice.spatialBlend = 1f;
-        voice.minDistance = 2f;
+        Sounds.Place(voice, 40f);
+        if (!IsOwner) head.gameObject.AddComponent<Muffled>();
         if (IsServer) slot.Value = FreeSlot();
         if (!IsOwner) return;
         Mine = this;
@@ -195,7 +195,7 @@ public class NetPlayer : NetworkBehaviour
     {
         if (from >= picker.monsters.Length) return;
         voice.pitch = pitch;
-        voice.PlayOneShot(picker.monsters[from].Clip(clip), volume);
+        voice.PlayOneShot(Sounds.Any(picker.monsters[from].Clip(clip)), volume);
     }
 
     [Rpc(SendTo.NotMe, Delivery = RpcDelivery.Unreliable)]
@@ -203,7 +203,7 @@ public class NetPlayer : NetworkBehaviour
     {
         if (kind >= HandSounds.Clips.Length) return;
         voice.pitch = leftHand ? 0.96f : 1.04f;
-        voice.PlayOneShot(HandSounds.Clips[kind], 0.15f + 0.6f * Mathf.Clamp01(loud));
+        voice.PlayOneShot(Sounds.Any(HandSounds.Clips[kind]), 0.15f + 0.6f * Mathf.Clamp01(loud));
     }
 
     // Someone is pulling a body about. Everyone's copy of the body follows that person's hand.

@@ -144,7 +144,12 @@ public class Runner : MonoBehaviour
         else think = 0f;
         transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(heading) * Quaternion.Euler(Down ? 85f : tripping > 0f ? 40f : 0f, 0f, 0f), dt * 10f);
 
+        float before = step;
         step += dt * speed * 3.2f;
+        if (speed > 0f && (int)(before / Mathf.PI) != (int)(step / Mathf.PI)) Sounds.At(HandSounds.Clips[0], transform.position, scared ? 0.5f : 0.22f, scared ? 24f : 12f);
+        // Gasps when it notices the monster, and keeps whimpering while it runs
+        cry -= dt;
+        if (scared && cry <= 0f) { cry = Random.Range(2f, 5f); Sounds.At(gasp ??= Synth.Make("Gasp", 0.2f, t => 0f), head.position, 0.8f, 28f, 0.95f + seed * 0.02f); }
         Walk(speed, scared);
 
         Monster monster = picker.Current;
@@ -171,7 +176,8 @@ public class Runner : MonoBehaviour
         }
     }
 
-    float seed;
+    float seed, cry;
+    static AudioClip gasp;
     // So they don't all look round at the same moment
     float GetInstanceSeed() => seed == 0f ? seed = Random.Range(1f, 9f) : seed;
 

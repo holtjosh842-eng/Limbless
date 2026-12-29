@@ -40,7 +40,7 @@ public class WeakWall : MonoBehaviour
         Broken = true;
         age = 0f;
         solid.enabled = shown.enabled = false;
-        voice.PlayOneShot(crumble);
+        voice.PlayOneShot(Sounds.Any(crumble));
 
         if (blocks.Count == 0) MakeBlocks();
         int i = 0;

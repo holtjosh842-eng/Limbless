@@ -176,11 +176,13 @@ public class Lope : Monster
 
 }
 
-/// <summary>Makes placeholder sounds from maths, so the prototype needs no sound files.</summary>
+/// <summary>Finds the recording of a sound, or makes one from maths if there isn't any.</summary>
 public static class Synth
 {
     public static AudioClip Make(string name, float seconds, Func<float, float> wave)
     {
+        AudioClip recorded = Sounds.Get(name); // the formula is only for what nobody recorded
+        if (recorded) return recorded;
         const int rate = 44100;
         var data = new float[(int)(seconds * rate)];
         for (int i = 0; i < data.Length; i++)

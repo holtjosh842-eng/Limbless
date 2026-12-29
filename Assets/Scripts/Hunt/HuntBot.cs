@@ -35,6 +35,8 @@ public class HuntBot : MonoBehaviour
     AudioClip thud, ready, whoosh, breath;
 
     public bool Chasing => target >= 0;
+    /// <summary>Who it is after, or -1.</summary>
+    public int Target => target;
 
     bool saw;
     float fuel, cord = -1f;
@@ -45,9 +47,8 @@ public class HuntBot : MonoBehaviour
     void Awake()
     {
         voice = head.gameObject.AddComponent<AudioSource>();
-        voice.spatialBlend = 1f;
-        voice.minDistance = 2f;
-        voice.maxDistance = 30f;
+        Sounds.Place(voice, 40f);
+        head.gameObject.AddComponent<Muffled>();
         cough = Synth.Make("Bot Saw Cough", 0.4f, t => Splutter.Engine(t, 38f + 60f * t) * Mathf.Sin(Mathf.PI * t / 0.4f));
         starts = Synth.Make("Bot Saw Starts", 0.8f, t => Splutter.Engine(t, 40f + 90f * Mathf.Min(1f, t * 1.6f)) * Mathf.Min(1f, t * 8f));
         thud = Synth.Make("Bot Step", 0.16f, t => Mathf.Sin(2f * Mathf.PI * 60f * t) * Mathf.Exp(-t * 24f));
@@ -96,7 +97,7 @@ public class HuntBot : MonoBehaviour
         if (!hunt.Playing) return;
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
         tired -= dt;
-        if (Sawing) { fuel -= dt; if (fuel <= 0f) voice.PlayOneShot(cough); }
+        if (Sawing) { fuel -= dt; if (fuel <= 0f) voice.PlayOneShot(Sounds.Any(cough)); }
         FindPrey();
         KeepApart(dt);
         if (busy && !victim)
@@ -137,12 +138,12 @@ public class HuntBot : MonoBehaviour
         Vector3 side = Vector3.Cross(Vector3.up, facing);
         grabRight = feet + facing * 0.45f + side * 0.12f + Vector3.up * 0.62f;
         grabLeft = grabRight.Value - side * (0.15f + 0.75f * yank) + Vector3.up * (0.1f + 0.45f * yank) - facing * (0.25f * yank);
-        if ((int)(before / 0.5f) != (int)(cord / 0.5f) && (int)(cord / 0.5f) < pulls) voice.PlayOneShot(cough);
+        if ((int)(before / 0.5f) != (int)(cord / 0.5f) && (int)(cord / 0.5f) < pulls) voice.PlayOneShot(Sounds.Any(cough));
         if (cord < cordTime) return;
         cord = -1f;
         fuel = sawTime;
         grabLeft = grabRight = null;
-        voice.PlayOneShot(starts);
+        voice.PlayOneShot(Sounds.Any(starts));
     }
 
     // Several of them shouldn't stand inside each other
@@ -173,10 +174,10 @@ public class HuntBot : MonoBehaviour
         if (Physics.Raycast(feet + Vector3.up, facing, 1.3f, 1, QueryTriggerInteraction.Ignore)) facing = Quaternion.Euler(0f, dt * 220f, 0f) * facing;
         float up = Mathf.SmoothStep(0f, 1f, torn / 0.7f), shiver = torn > 1.2f && torn < look_ ? 0.035f : 0f;
         grabRight = Vector3.Lerp(right.position, front + side * 0.08f + new Vector3(Mathf.Sin(torn * 47f), Mathf.Sin(torn * 61f), 0f) * shiver, Mathf.Max(0.15f, up));
-        if (At(1.2f)) voice.PlayOneShot(breath);
+        if (At(1.2f)) voice.PlayOneShot(Sounds.Any(breath));
         if (torn < look_) { grabLeft = front - side * 0.5f - Vector3.up * 0.3f; return; }
 
-        if (At(look_)) { nearLeft = Vector3.Dot(victim.PlaceOf(Remains.Left) - victim.PlaceOf(Remains.Right), side) < 0f ? Remains.Left : Remains.Right; voice.PlayOneShot(ready); }
+        if (At(look_)) { nearLeft = Vector3.Dot(victim.PlaceOf(Remains.Left) - victim.PlaceOf(Remains.Right), side) < 0f ? Remains.Left : Remains.Right; voice.PlayOneShot(Sounds.Any(ready)); }
         if (torn < 2.65f) grabLeft = victim.PlaceOf(nearLeft);
         else if (torn < 3.3f) grabLeft = Vector3.Lerp(front - side * 0.3f, front - side * 1.05f + Vector3.down * 0.15f, Mathf.InverseLerp(2.65f, 3.1f, torn));
         else if (torn < 3.75f) grabLeft = victim.PlaceOf(Remains.Head);
@@ -186,7 +187,7 @@ public class HuntBot : MonoBehaviour
         if (At(3f)) victim.Rip(nearLeft);
         if (At(3.3f)) victim.Release(nearLeft, -side * 4f + Vector3.up * 2f);
         if (At(3.75f)) victim.Hold(Remains.Head, left);
-        if (At(4.05f)) { victim.Rip(Remains.Head); voice.PlayOneShot(breath); }
+        if (At(4.05f)) { victim.Rip(Remains.Head); voice.PlayOneShot(Sounds.Any(breath)); }
         if (torn < gloat - 0.3f) return;
         if (victim.HeldBy(Remains.Head, left)) victim.Release(Remains.Head, facing * 4f + Vector3.up * 2.5f);
         if (victim.HeldBy(Remains.Chest, right)) victim.Release(Remains.Chest, facing * 2.5f + Vector3.up);
@@ -231,7 +232,7 @@ public class HuntBot : MonoBehaviour
             // A new target or a teleport isn't running
             if (found != target || step.magnitude > 1f) preySpeed = Vector3.zero;
             else if (Time.deltaTime > 0f) preySpeed = Vector3.Lerp(preySpeed, step / Time.deltaTime, 1f - Mathf.Exp(-Time.deltaTime * 6f));
-            if (target < 0) { voice.pitch = 1f; voice.PlayOneShot(breath); }
+            if (target < 0) { voice.pitch = 1f; voice.PlayOneShot(Sounds.Any(breath)); }
             target = found;
             forget = 3.5f;
             goal = hunt.HeadOf(found);
@@ -261,7 +262,7 @@ public class HuntBot : MonoBehaviour
         {
             warn = 0f;
             voice.pitch = 1f;
-            voice.PlayOneShot(ready);
+            voice.PlayOneShot(Sounds.Any(ready));
             return;
         }
         Vector3 way = walker.Direction(feet, goal);
@@ -293,7 +294,7 @@ public class HuntBot : MonoBehaviour
         if ((int)(stride * 2f) == steps) return;
         steps = (int)(stride * 2f);
         voice.pitch = target >= 0 ? 1.3f : 0.9f;
-        voice.PlayOneShot(thud, target >= 0 ? 0.9f : 0.5f);
+        voice.PlayOneShot(Sounds.Any(thud), target >= 0 ? 0.9f : 0.5f);
     }
 
     void Warning(float dt)
@@ -308,7 +309,7 @@ public class HuntBot : MonoBehaviour
         leapFrom = feet;
         // Aimed ahead of a runner, but set the moment it jumps: change direction to dodge
         leapTo = goal - Vector3.up * 0.6f + Vector3.ClampMagnitude(Vector3.ProjectOnPlane(preySpeed, Vector3.up) * (0.55f * lead), 2.5f);
-        voice.PlayOneShot(whoosh);
+        voice.PlayOneShot(Sounds.Any(whoosh));
     }
 
     void Leaping(float dt)
@@ -341,7 +342,7 @@ public class HuntBot : MonoBehaviour
         growl -= dt;
         if (growl > 0f || target < 0) return;
         growl = Random.Range(2.5f, 5f);
-        voice.PlayOneShot(breath, 0.7f);
+        voice.PlayOneShot(Sounds.Any(breath), 0.7f);
     }
 
     void Hand(Transform hand, float shift, float side, float dt)

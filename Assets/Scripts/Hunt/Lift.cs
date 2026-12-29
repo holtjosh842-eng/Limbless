@@ -41,13 +41,13 @@ public class Lift : MonoBehaviour
         if (leaving != rail.activeSelf)
         {
             rail.SetActive(leaving);
-            if (leaving) motor.PlayOneShot(clunk);
+            if (leaving) motor.PlayOneShot(Sounds.Any(clunk));
         }
         bool moving = leaving && height > 0.001f && height < top - 0.02f;
         if (moving != motor.isPlaying)
         {
             if (moving) motor.Play();
-            else { motor.Stop(); if (leaving && height > 1f) motor.PlayOneShot(clunk); }
+            else { motor.Stop(); if (leaving && height > 1f) motor.PlayOneShot(Sounds.Any(clunk)); }
         }
         if (by == 0f) return 0f;
         Height = height;

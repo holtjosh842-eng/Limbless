@@ -27,11 +27,9 @@ public class SplutterLook : LopeLook
                 motor.clip = loop;
                 motor.loop = true;
                 motor.playOnAwake = false;
-                motor.spatialBlend = ownView ? 0f : 1f;
+                if (ownView) motor.spatialBlend = 0f;
+                else { Sounds.Place(motor, 48f); saw.gameObject.AddComponent<Muffled>(); }
                 motor.volume = ownView ? 0.35f : 0.9f;
-                motor.minDistance = 2.5f;
-                motor.maxDistance = 45f;
-                motor.rolloffMode = AudioRolloffMode.Linear;
             }
         }
         bool on = power > 0.5f;

@@ -210,7 +210,7 @@ public class Shutter : MonoBehaviour
         return false;
     }
 
-    void Say(AudioClip clip, float loud) => AudioSource.PlayClipAtPoint(clip, transform.position + Vector3.up * 1.2f, loud);
+    void Say(AudioClip clip, float loud) => Sounds.At(clip, transform.position + Vector3.up * 1.2f, loud);
 
     // It comes off and falls over, away from whoever is nearest
     void Burst()

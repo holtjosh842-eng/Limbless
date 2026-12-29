@@ -63,7 +63,7 @@ public abstract class Monster : MonoBehaviour
     {
         if (!voice || !clip) return;
         voice.pitch = pitch;
-        voice.PlayOneShot(clip, volume);
+        voice.PlayOneShot(Sounds.Any(clip), volume);
         Heard?.Invoke(this, clips.IndexOf(clip), volume, pitch);
     }
 

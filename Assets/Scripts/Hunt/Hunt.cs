@@ -162,6 +162,8 @@ public class Hunt : MonoBehaviour
         voice = gameObject.AddComponent<AudioSource>();
         voice.spatialBlend = 0f;
         voice.volume = 0.6f;
+        voice.bypassListenerEffects = true;
+        gameObject.AddComponent<Dread>().hunt = this;
         float S(float t, float hertz) => Mathf.Sin(2f * Mathf.PI * hertz * t);
         grab = Synth.Make("Grab", 0.18f, t => S(t, 500f + 1800f * t) * 0.4f * Mathf.Exp(-t * 14f));
         placed = Synth.Make("Placed", 0.7f, t => (S(t, 110f) * 0.7f + S(t, 220f) * 0.3f) * Mathf.Exp(-t * 7f) + S(t, 660f) * 0.2f * Mathf.Exp(-t * 4f));
@@ -466,7 +468,7 @@ public class Hunt : MonoBehaviour
         if (!body) return;
         body.Rip(first);
         body.Rip(second);
-        AudioSource.PlayClipAtPoint(squeal, body.PlaceOf(Remains.Chest));
+        Sounds.At(squeal, body.PlaceOf(Remains.Chest));
     }
 
     public bool OnLift(Vector3 head) => lift.Holds(head);
@@ -598,7 +600,7 @@ public class Hunt : MonoBehaviour
         body.alive = true;
         body.facing = robot ? robot.head : person ? person.head : picker.body.head;
         body.Hold(Remains.Chest, hand);
-        AudioSource.PlayClipAtPoint(squeal, body.PlaceOf(Remains.Chest));
+        Sounds.At(squeal, body.PlaceOf(Remains.Chest));
         if (by == MyId) picker.GetComponent<Ripper>().Adopt(body, left);
         if (id == MyId) StartRide(body);
     }
@@ -732,7 +734,7 @@ public class Hunt : MonoBehaviour
     public void Mark(int id)
     {
         marks[id] = Time.time + 4f;
-        AudioSource.PlayClipAtPoint(squeal, HeadOf(id));
+        Sounds.At(squeal, HeadOf(id));
         if (id != MyId) return;
         hud.Say("A SCRAP GOT YOU!\neveryone can see you", 2.5f);
         Monster.Buzz(XRNode.LeftHand, 0.8f, 0.3f);
@@ -910,7 +912,7 @@ public class Hunt : MonoBehaviour
             }
         if (s.phase == HuntPhase.Play && seen.phase == HuntPhase.Ready)
         {
-            voice.PlayOneShot(begin);
+            voice.PlayOneShot(Sounds.Any(begin));
             if (role == Role.Monster && MyId == s.monster) { GoTo(FarFrom(Role.Survivor)); hud.Say("YOU ARE THE MONSTER\n" + Clock(TimeLeft) + " LEFT IN THE HUNT", 3.5f, HuntHud.Red); }
             else if (role == Role.Survivor) hud.Say("YOU ARE THE SURVIVOR\n" + Clock(TimeLeft) + " LEFT IN THE HUNT", 3.5f, HuntHud.Blue);
         }
@@ -920,7 +922,7 @@ public class Hunt : MonoBehaviour
         {
             bool survivorsWon = s.result == HuntResult.Escaped || s.result == HuntResult.Lasted || s.result == HuntResult.MonsterLeft;
             bool good = role == Role.Escaped || (survivorsWon && role == Role.Survivor && (s.result == HuntResult.MonsterLeft || s.result == HuntResult.Lasted)) || (!survivorsWon && (role == Role.Monster || role == Role.Scrap));
-            voice.PlayOneShot(good ? win : lose);
+            voice.PlayOneShot(Sounds.Any(good ? win : lose));
             hud.Say((role == Role.Escaped ? "YOU GOT OUT!\n" : "") + Result(s) + (role == Role.Survivor && s.result == HuntResult.Escaped ? "\nyou missed the lift" : ""), overTime - 2f);
             if (role == Role.Caught) GoTo(StartSpot(0));
         }
@@ -947,13 +949,13 @@ public class Hunt : MonoBehaviour
         for (int i = 0; i < 3; i++)
         {
             if (s[i].state == seen[i].state || s.round != seen.round) continue;
-            if (s[i].state == CoreState.Placed) voice.PlayOneShot(placed);
-            else if (s[i].state == CoreState.Held) AudioSource.PlayClipAtPoint(grab, cores[i].position);
+            if (s[i].state == CoreState.Placed) voice.PlayOneShot(Sounds.Any(placed));
+            else if (s[i].state == CoreState.Held) Sounds.At(grab, cores[i].position);
         }
-        if (s.phase == HuntPhase.Lift && seen.phase != HuntPhase.Lift) voice.PlayOneShot(power);
+        if (s.phase == HuntPhase.Lift && seen.phase != HuntPhase.Lift) voice.PlayOneShot(Sounds.Any(power));
         int left = Mathf.CeilToInt(TimeLeft);
         bool hurry = s.phase == HuntPhase.Lift || s.phase == HuntPhase.Ready || s.phase == HuntPhase.Play;
-        if (hurry && left != lastTick && left > 0 && left <= 5) voice.PlayOneShot(tick);
+        if (hurry && left != lastTick && left > 0 && left <= 5) voice.PlayOneShot(Sounds.Any(tick));
         lastTick = left;
     }
 

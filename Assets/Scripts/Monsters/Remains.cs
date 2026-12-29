@@ -33,14 +33,19 @@ public class Remains : MonoBehaviour
     readonly List<Vector3> dripSpeed = new List<Vector3>();
     readonly List<(Transform from, float ends)> wounds = new List<(Transform, float)>();
     int nextDrop;
-    float nextSpurt;
+    float nextSpurt, nextCry;
+    static AudioClip struggle, scream, gurgle;
     SurvivorLook model;
     Material skin;
     float age, size;
     static AudioClip snap, thump;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void Fresh() => All.Clear();
+    static void Fresh()
+    {
+        All.Clear();
+        snap = thump = struggle = scream = gurgle = null;
+    }
 
     public static Remains Of(int who) => All.FindLast(r => r.Who == who);
 
@@ -99,7 +104,7 @@ public class Remains : MonoBehaviour
         Join(Right, f.Shoulder(1f), 75f);
         chest.linearVelocity = Vector3.up * 0.8f;
         chest.angularVelocity = Random.insideUnitSphere * 2f;
-        AudioSource.PlayClipAtPoint(thump, f.middle);
+        Sounds.At(thump, f.middle);
     }
 
     Transform Mesh_(Mesh mesh, Transform parent)
@@ -236,7 +241,8 @@ public class Remains : MonoBehaviour
         if (index == Head) Wound(pieces[Chest].body.transform, new Vector3(0f, 0.225f, 0f), Vector3.up, index);
         else Wound(pieces[Chest].body.transform, new Vector3(0.195f * s, 0.12f, 0f), new Vector3(s, 0.1f, 0f), index);
         for (int i = 0; i < 16; i++) Bleed(at, away * Random.Range(-1.5f, 2.5f) + Random.insideUnitSphere * 2f + Vector3.up * 1.4f, Random.Range(0.012f, 0.03f));
-        AudioSource.PlayClipAtPoint(snap, at);
+        Sounds.At(snap, at);
+        if (alive) Sounds.At(index == Head ? gurgle ??= Synth.Make("Gurgle", 0.2f, t => 0f) : scream ??= Synth.Make("Squeal", 0.2f, t => 0f), at);
     }
 
     void Wound(Transform on, Vector3 place, Vector3 out_, int index)
@@ -302,6 +308,11 @@ public class Remains : MonoBehaviour
     void Update()
     {
         age += Time.deltaTime;
+        if (alive && InHand && Time.time > nextCry)
+        {
+            nextCry = Time.time + Random.Range(0.7f, 1.6f);
+            Sounds.At(struggle ??= Synth.Make("Struggle", 0.2f, t => 0f), PlaceOf(Head), 0.7f);
+        }
         if (InHand) age = Mathf.Min(age, life - 12f);
         if (wounds.Count > 0 && Time.time > nextSpurt)
         {

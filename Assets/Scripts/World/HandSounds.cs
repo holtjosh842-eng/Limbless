@@ -93,7 +93,7 @@ public class HandSounds : MonoBehaviour
         if (hit < 0.06f) return;
         int kind = hand.surface ? (int)hand.surface.sound : 0;
         voices[i].pitch = Random.Range(0.92f, 1.08f);
-        voices[i].PlayOneShot(Clips[kind], 0.15f + 0.6f * hit);
+        voices[i].PlayOneShot(Sounds.Any(Clips[kind]), 0.15f + 0.6f * hit);
         Monster.Buzz(node, 0.15f + 0.45f * hit, 0.03f);
         Tapped?.Invoke(i == 0, kind, hit);
         if (hit < 0.35f) return;
