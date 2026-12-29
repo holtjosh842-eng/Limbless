@@ -600,6 +600,7 @@ public class Hunt : MonoBehaviour
         body.alive = true;
         body.facing = robot ? robot.head : person ? person.head : picker.body.head;
         body.Hold(Remains.Chest, hand);
+        if (Gore.Here) Gore.Here.Spray(hand.position, Vector3.up * 0.6f, 9, 0.9f, 0.009f);
         Sounds.At(squeal, body.PlaceOf(Remains.Chest));
         if (by == MyId) picker.GetComponent<Ripper>().Adopt(body, left);
         if (id == MyId) StartRide(body);

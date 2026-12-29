@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 public class SurvivorLook : RodBody
 {
     public Material fur;
-    public Mesh headMesh, bodyMesh, handLeft, handRight, drop, splash, stump;
+    public Mesh headMesh, bodyMesh, handLeft, handRight;
     [Tooltip("1 is a player. Workers are bigger.")] public float size = 1f;
     [Tooltip("This is you or your reflection, so it wears your colour.")] public bool me;
     [Tooltip("Set for workers, who can lie down. Otherwise the body hangs straight down from the head.")] public Transform spine;

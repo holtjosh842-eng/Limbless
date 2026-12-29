@@ -118,6 +118,8 @@ public static partial class StaffFloorBuilder
         HatShopParts();
         Shutters();
         place.spots = Spots.Concat(OuterSpots).ToArray();
+        GoreShapes.Make();
+        GoreShapes.Before(place.spots, Vector3.zero);
         Moods();
         zones[0].boxes.Add(new Bounds(new Vector3(0, 18f, 0), new Vector3(12, 19, 12))); // the shaft
         zones[0].boxes.Add(new Bounds(new Vector3(0, -4.5f, 0), new Vector3(9, 5, 9))); // the waiting room
@@ -342,6 +344,19 @@ public static partial class StaffFloorBuilder
     }
 
     // ---- Things ----
+
+    /// <summary>The name of the game, in blood, above the hanging sign: the first thing you see when you start.</summary>
+    static void NameBoard()
+    {
+        const float middle = 7.7f, size = 0.14f;
+        var blood = new Color(0.78f, 0.05f, 0.04f);
+        kit.Box("metal", new Vector3(0, 7.76f, 12.2f), Quaternion.identity, new Vector3(8.4f, 1.5f, 0.2f), tar * 2f, true, 0.06f);
+        Words("LIMBLESS", new Vector3(0, middle, 12.07f), 0, size, new Color(0.6f, 0.02f, 0.015f));
+        // Drips run down from the feet of the letters. A dot of a letter is "dot" wide, and a letter with its gap is six dots
+        const float dot = size * PixelLetters.Scale * 0.1f, left = -23.5f * dot;
+        foreach (var (letter, column, dots) in new[] { (0, 1, 1.6f), (0, 4, 0.7f), (1, 2, 2.4f), (2, 0, 1.1f), (3, 3, 2.0f), (4, 1, 0.8f), (4, 3, 2.6f), (5, 2, 1.3f), (6, 1, 2.3f), (7, 3, 1.5f) })
+            kit.Box("metal", new Vector3(left + (letter * 6 + column + 0.5f) * dot, middle - (3.4f + dots * 0.5f) * dot, 12.075f), Quaternion.identity, new Vector3(dot * 0.55f, dots * dot, 0.02f), blood.linear, false);
+    }
 
     static void Words(string text, Vector3 at, float facing, float size, Color c)
     {
@@ -665,6 +680,7 @@ public static partial class StaffFloorBuilder
         Words("CHAIR ROOM", new Vector3(0, 7.5f, 19.97f), 0, 0.05f, hazard.gamma); Words("COLD STORE", new Vector3(19.97f, 7.35f, 2.2f), 90, 0.05f, hazard.gamma); Words("LONG HALL", new Vector3(-19.97f, 7.5f, 0), -90, 0.05f, hazard.gamma);
         BoardCase();
         HatStall();
+        NameBoard();
         // The hanging sign
         kit.Box("metal", new Vector3(0, 5.75f, 12.2f), Quaternion.identity, new Vector3(8.4f, 2.3f, 0.2f), tar * 2f, true, 0.06f);
         foreach (float y in new[] { 4.56f, 6.94f }) kit.Box("metal", new Vector3(0, y, 12.15f), Quaternion.identity, new Vector3(8.5f, 0.12f, 0.34f), hazard, false);

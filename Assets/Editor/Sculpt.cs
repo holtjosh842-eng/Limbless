@@ -157,6 +157,45 @@ public class Sculpt
         }
     }
 
+    /// <summary>A flat blot lying on the ground: how far out it goes for each angle, times rx and rz. The edge is rounded off, like a thick liquid.</summary>
+    public void Flat(Vector3 mid, Func<float, float> reach, float rx, float rz, int points, Color thick, Color thin)
+    {
+        int first = at.Count;
+        Corner(mid + Vector3.up, Vector3.up, thick, 0f, 0f);
+        for (int ring = 0; ring < 2; ring++) for (int i = 0; i < points; i++)
+        {
+            float a = Mathf.PI * 2f * i / points, r = reach(a) * (ring == 0 ? 0.8f : 1f);
+            var way = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            Corner(mid + new Vector3(way.x * r * rx, ring == 0 ? 0.9f : 0f, way.z * r * rz), ring == 0 ? Vector3.up + way * 0.12f : Vector3.up * 0.5f + way * 0.8f, ring == 0 ? thick : thin, 0f, 0f);
+        }
+        for (int i = 0; i < points; i++)
+        {
+            int p = first + 1 + i, q = first + 1 + (i + 1) % points;
+            Face(first, p, q);
+            Face(p, p + points, q + points);
+            Face(p, q + points, q);
+        }
+    }
+
+    /// <summary>A flat line of liquid along a path, with its own width at every place.</summary>
+    public void Strip(int steps, Func<float, Vector3> path, Func<float, float> wide, Color thick, Color thin)
+    {
+        int first = at.Count;
+        for (int i = 0; i <= steps; i++)
+        {
+            float t = (float)i / steps, w = Mathf.Max(wide(t), 0.001f);
+            Corner(path(t) + Vector3.left * w, Vector3.up * 0.5f + Vector3.left * 0.8f, thin, 0f, 0f);
+            Corner(path(t) + Vector3.up, Vector3.up, thick, 0f, 0f);
+            Corner(path(t) + Vector3.right * w, Vector3.up * 0.5f + Vector3.right * 0.8f, thin, 0f, 0f);
+        }
+        for (int i = 0; i < steps; i++) for (int s = 0; s < 2; s++)
+        {
+            int p = first + i * 3 + s;
+            Face(p, p + 1, p + 4);
+            Face(p, p + 4, p + 3);
+        }
+    }
+
     public void Box(Vector3 middle, Quaternion turn, Vector3 size, Color colour, float glow = 0f)
     {
         for (int axis = 0; axis < 3; axis++) for (int s = -1; s <= 1; s += 2)

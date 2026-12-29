@@ -14,12 +14,54 @@ public abstract class RodBody : MonoBehaviour
     /// <summary>0 to 1: how ready its big move is, and how hard it just hit. For bodies that show it.</summary>
     [System.NonSerialized] public float power, jolt;
 
+    public static readonly List<RodBody> All = new List<RodBody>();
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void Fresh() => All.Clear();
+
+    // Blood that landed on this body. It dries off slowly.
+    float soaked, shownSoak;
+    Renderer[] wetParts;
+    static MaterialPropertyBlock coat;
+    static readonly int Blood = Shader.PropertyToID("_Blood");
+    public float Soaked => soaked;
+
+    public void Soak(float by)
+    {
+        soaked = Mathf.Clamp01(Mathf.Max(soaked + by * 0.35f, by));
+        var found = new List<Renderer>(GetComponentsInChildren<Renderer>(true));
+        foreach (Transform hand in new[] { left, right }) if (hand && hand.TryGetComponent(out Renderer own)) found.Add(own); // your own hands
+        found.RemoveAll(r => !r.sharedMaterial || !r.sharedMaterial.HasProperty(Blood));
+        wetParts = found.ToArray();
+        ShowSoak();
+    }
+
+    void ShowSoak()
+    {
+        shownSoak = soaked;
+        coat ??= new MaterialPropertyBlock();
+        coat.SetFloat(Blood, soaked);
+        if (wetParts != null) foreach (Renderer part in wetParts) if (part) part.SetPropertyBlock(soaked > 0f ? coat : null);
+    }
+
+    void OnDisable()
+    {
+        All.Remove(this);
+        if (soaked == 0f) return;
+        soaked = 0f;
+        ShowSoak();
+    }
+
     readonly List<Transform> rods = new List<Transform>();
     int used;
     protected bool placed;
 
-    void OnEnable() => placed = false;
-    void LateUpdate() => Pose();
+    void OnEnable() { placed = false; All.Add(this); }
+    void LateUpdate()
+    {
+        Pose();
+        if (soaked <= 0f) return;
+        soaked = Mathf.Max(0f, soaked - Time.deltaTime / 100f);
+        if (shownSoak - soaked > 0.02f || soaked == 0f) ShowSoak();
+    }
 
     public void Pose()
     {

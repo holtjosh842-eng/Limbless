@@ -302,7 +302,7 @@ public static class GymBuilder
     {
         var look = Look<SurvivorLook>(name, parent, head, left, right, Fur, Fur, own);
         look.fur = Fur;
-        (look.headMesh, look.bodyMesh, look.drop, look.splash, look.stump, look.handLeft, look.handRight) = (GorillaShapes.Head, GorillaShapes.Body, GorillaShapes.Drop, GorillaShapes.Splash, GorillaShapes.Stump, GorillaShapes.Hand(true), GorillaShapes.Hand(false));
+        (look.headMesh, look.bodyMesh, look.handLeft, look.handRight) = (GorillaShapes.Head, GorillaShapes.Body, GorillaShapes.Hand(true), GorillaShapes.Hand(false));
         look.hats = Hats();
         look.letters = PixelLetters.Font;
         look.lettersInk = PixelLetters.Ink;

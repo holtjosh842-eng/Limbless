@@ -567,9 +567,6 @@ MonoBehaviour:
   bodyMesh: {fileID: 4300000, guid: 2ac14ceb8cee98549bb26ff0be7dc87c, type: 2}
   handLeft: {fileID: 4300000, guid: 2ff2ed428ab92e94ba94be5c954e8c7e, type: 2}
   handRight: {fileID: 4300000, guid: 99beabfc5d1c6794bbc7b72ddb696f6a, type: 2}
-  drop: {fileID: 4300000, guid: 012d180ec6a189c47adb62c26617e955, type: 2}
-  splash: {fileID: 4300000, guid: 540e812f4bc7556479ce79ebc96796c2, type: 2}
-  stump: {fileID: 4300000, guid: a733c1d01f2e17b4dbea18eeedc4127f, type: 2}
   size: 1
   me: 0
   spine: {fileID: 0}

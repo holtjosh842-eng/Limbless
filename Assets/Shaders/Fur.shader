@@ -2,7 +2,7 @@
 // The first texture number is how furry it is, the second how much it glows. Bare parts, like eyes, are shiny.
 Shader "VR Game/Fur"
 {
-    Properties { _BaseColor ("Player's colour", Color) = (1,1,1,1) _Strokes ("Fur strokes", 2D) = "grey" {} _Size ("Strokes per metre", Float) = 5 _Rim ("Bright outline", Range(0,1)) = 0 }
+    Properties { _BaseColor ("Player's colour", Color) = (1,1,1,1) _Strokes ("Fur strokes", 2D) = "grey" {} _Size ("Strokes per metre", Float) = 5 _Rim ("Bright outline", Range(0,1)) = 0 _Blood ("Soaked in blood", Range(0,1)) = 0 }
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" "RenderType" = "Opaque" }
@@ -14,6 +14,8 @@ Shader "VR Game/Fur"
             float4 _Strokes_ST;
             float _Size;
             half _Rim;
+            half _Blood;
+            float4 _Cut0, _Cut1, _Cut2, _Cut3; // where the wounds are, and how far the blood has spread
         CBUFFER_END
         ENDHLSL
         Pass
@@ -27,7 +29,7 @@ Shader "VR Game/Fur"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS
             TEXTURE2D(_Strokes); SAMPLER(sampler_Strokes);
             struct Input { float4 at : POSITION; float3 normal : NORMAL; float2 kind : TEXCOORD0; float4 rest : TEXCOORD1; half4 colour : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct Middle { float4 at : SV_POSITION; half3 colour : COLOR; float3 world : TEXCOORD0; half3 normal : TEXCOORD1; float3 flat : TEXCOORD2; half3 side : TEXCOORD3; half3 kind : TEXCOORD4; UNITY_VERTEX_OUTPUT_STEREO };
+            struct Middle { float4 at : SV_POSITION; half3 colour : COLOR; float3 world : TEXCOORD0; half3 normal : TEXCOORD1; float3 flat : TEXCOORD2; half3 side : TEXCOORD3; half4 kind : TEXCOORD4; UNITY_VERTEX_OUTPUT_STEREO };
             Middle vert(Input i)
             {
                 Middle o;
@@ -42,7 +44,15 @@ Shader "VR Game/Fur"
                 // Bending arms carry where each point was when straight
                 if (i.rest.w > 0.5) { o.flat = i.rest.xyz * _Size; o.side = abs(normalize(float3(i.rest.x, 0, i.rest.z))); }
                 o.colour = i.colour.rgb * i.colour.rgb * lerp(half3(1, 1, 1), _BaseColor.rgb, i.colour.a);
-                o.kind = half3(i.kind, ComputeFogFactor(o.at.z));
+                float near = 0;
+                if (_Cut0.w + _Cut1.w + _Cut2.w + _Cut3.w > 0)
+                {
+                    near = saturate(1.15 - distance(o.world, _Cut0.xyz) / max(_Cut0.w, 1e-3));
+                    near = max(near, saturate(1.15 - distance(o.world, _Cut1.xyz) / max(_Cut1.w, 1e-3)));
+                    near = max(near, saturate(1.15 - distance(o.world, _Cut2.xyz) / max(_Cut2.w, 1e-3)));
+                    near = max(near, saturate(1.15 - distance(o.world, _Cut3.xyz) / max(_Cut3.w, 1e-3)));
+                }
+                o.kind = half4(i.kind, ComputeFogFactor(o.at.z), near);
                 return o;
             }
             half4 frag(Middle i) : SV_Target
@@ -50,6 +60,10 @@ Shader "VR Game/Fur"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 half3 w = i.side * i.side; w *= w; w /= w.x + w.y + w.z + 1e-4h;
                 half fur = SAMPLE_TEXTURE2D(_Strokes, sampler_Strokes, i.flat.zy).r * w.x + SAMPLE_TEXTURE2D(_Strokes, sampler_Strokes, i.flat.xz).r * w.y + SAMPLE_TEXTURE2D(_Strokes, sampler_Strokes, i.flat.xy).r * w.z;
+                half patch = sin(i.flat.x * 3.3 + sin(i.flat.y * 2.4) * 1.8) * sin(i.flat.y * 3.0 + sin(i.flat.z * 2.9) * 1.6) * 0.5h + 0.5h; // wet patches that spread
+                half soaked = smoothstep(0.0h, 0.42h, _Blood * 1.1h + i.kind.w * 1.5h - patch * (1.0h - 0.4h * i.kind.w) + (fur - 0.5h) * 1.3h) * step(0.004h, _Blood + i.kind.w) * (1.0h - i.kind.y);
+                i.colour = lerp(i.colour, lerp(half3(0.022h, 0.0008h, 0.001h), half3(0.17h, 0.006h, 0.005h), fur), soaked);
+                i.kind.x *= 1.0h - soaked * 0.22h;
                 half3 c = i.colour * lerp(1.0h, 0.35h + fur * 1.3h, i.kind.x);
                 half3 n = normalize(i.normal), see = GetWorldSpaceNormalizeViewDir(i.world);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.world));

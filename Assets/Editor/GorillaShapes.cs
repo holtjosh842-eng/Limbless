@@ -93,38 +93,6 @@ public static class GorillaShapes
             V(-0.25f, -0.24f, -0.19f), V(0.25f, 0.28f, 0.19f), 0.0175f);
     });
 
-    static readonly Color Blood = Paint("#A00808"), Flesh = Paint("#7A0E0C");
-
-    /// <summary>A drop of blood, about one unit in radius.</summary>
-    public static Mesh Drop => Get("Blood Drop", kit => kit.Skin(p => Join(Egg(p, Vector3.zero, V(0.7f, 0.65f, 0.8f)), Egg(p, V(0.2f, 0.1f, -0.7f), V(0.35f, 0.35f, 0.6f)), 0.3f), p => Blood, -1.5f * Vector3.one, 1.5f * Vector3.one, 0.34f, 0f));
-
-    /// <summary>A splash on the floor, flat, about one unit in radius.</summary>
-    public static Mesh Splash => Get("Blood Splash", kit => kit.Skin(p =>
-    {
-        float a = Mathf.Atan2(p.z, p.x), r = 0.72f + 0.16f * Mathf.Sin(a * 5f + 1f) + 0.1f * Mathf.Sin(a * 9f + 2f);
-        float d = Egg(p, Vector3.zero, V(r, 0.12f, r));
-        d = Mathf.Min(d, Egg(p, V(1.05f, 0, 0.35f), V(0.16f, 0.1f, 0.13f)));
-        return Mathf.Min(d, Egg(p, V(-0.75f, 0, -0.85f), V(0.13f, 0.1f, 0.17f)));
-    }, p => Blood, V(-1.3f, -0.2f, -1.3f), V(1.3f, 0.2f, 1.3f), 0.11f, 0f));
-
-    /// <summary>Where something came off: raw, ragged and wet, with bone sticking out. Forward is outwards, one unit in radius.</summary>
-    public static Mesh Stump => Get("Stump", kit =>
-    {
-        kit.Skin(p =>
-        {
-            float a = Mathf.Atan2(p.y, p.x), r = 1.02f + 0.09f * Mathf.Sin(a * 6f) + 0.06f * Mathf.Sin(a * 11f + 1f);
-            float d = Egg(p, V(0, 0, -0.1f), V(r, r, 0.42f));
-            for (int i = 0; i < 5; i++) // torn strands
-            {
-                float b = i * 1.257f + 0.4f;
-                var root = V(Mathf.Cos(b) * 0.7f, Mathf.Sin(b) * 0.7f, 0.05f);
-                d = Join(d, Stick(p, root, root * 1.1f + V(0, -0.12f, 0.35f + 0.15f * (i % 3)), 0.16f, 0.06f), 0.12f);
-            }
-            return d;
-        }, p => Color.Lerp(Blood, Flesh, 0.5f + 0.5f * Mathf.Sin(p.x * 9f + Mathf.Sin(p.y * 7f) * 2f)), -1.35f * Vector3.one, 1.35f * Vector3.one, 0.17f, 0f);
-        kit.Lathe(V(0, 0, -0.1f), V(0.04f, 0.03f, 0.75f), 8, t => Color.Lerp(Paint("#D8C6A8"), Blood, t < 0.45f ? 0.75f : 0.1f), 0f, (0.3f, 0f), (0.24f, 0.5f), (0.3f, 0.85f), (0.17f, 1f), (0.12f, 0.86f), (0f, 0.8f));
-    });
-
     /// <summary>Furry in the player's colour, grey underneath. Three thick fingers and a thumb on the inside. The palm is as big as a real hand, so touching things still looks right.</summary>
     public static Mesh Hand(bool left) => Get("Gorilla Hand " + (left ? "Left" : "Right"), kit =>
     {

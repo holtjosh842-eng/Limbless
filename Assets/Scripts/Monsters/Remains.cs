@@ -27,14 +27,11 @@ public class Remains : MonoBehaviour
     /// <summary>Whose body this was.</summary>
     public int Who { get; private set; }
     readonly Piece[] pieces = new Piece[4];
-    // Oldest drops are used again, so there are never more than this
-    const int MostDrops = 70;
-    readonly List<Transform> drips = new List<Transform>();
-    readonly List<Vector3> dripSpeed = new List<Vector3>();
-    readonly List<(Transform from, float ends)> wounds = new List<(Transform, float)>();
-    int nextDrop;
-    float nextSpurt, nextCry;
-    static AudioClip struggle, scream, gurgle;
+    class Cut { public Transform from; public float began, ends, strong; public bool neck; }
+    readonly List<Cut> wounds = new List<Cut>();
+    float nextSpurt, nextCry, nextPool, nextTear, nextHit, soaked;
+    bool open;
+    static AudioClip struggle, scream, gurgle, tearing;
     SurvivorLook model;
     Material skin;
     float age, size;
@@ -44,7 +41,7 @@ public class Remains : MonoBehaviour
     static void Fresh()
     {
         All.Clear();
-        snap = thump = struggle = scream = gurgle = null;
+        snap = thump = struggle = scream = gurgle = tearing = null;
     }
 
     public static Remains Of(int who) => All.FindLast(r => r.Who == who);
@@ -129,6 +126,7 @@ public class Remains : MonoBehaviour
         body.angularDamping = 1.5f;
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        part.AddComponent<Bump>().owner = this;
         pieces[index] = new Piece { body = body };
         return body;
     }
@@ -234,43 +232,102 @@ public class Remains : MonoBehaviour
         Destroy(piece.joint);
         piece.joint = null;
         Vector3 away = (piece.body.worldCenterOfMass - pieces[Chest].body.position).normalized;
-        // On the outside of each piece, not buried in it
-        if (index == Head) Wound(piece.body.transform, new Vector3(0f, -0.235f, -0.07f), new Vector3(0f, -1f, -0.1f), index);
-        else Wound(piece.body.transform, new Vector3(0f, 0f, -0.01f), Vector3.back, index);
-        float s = index == Left ? -1f : 1f;
-        if (index == Head) Wound(pieces[Chest].body.transform, new Vector3(0f, 0.225f, 0f), Vector3.up, index);
-        else Wound(pieces[Chest].body.transform, new Vector3(0.195f * s, 0.12f, 0f), new Vector3(s, 0.1f, 0f), index);
-        for (int i = 0; i < 16; i++) Bleed(at, away * Random.Range(-1.5f, 2.5f) + Random.insideUnitSphere * 2f + Vector3.up * 1.4f, Random.Range(0.012f, 0.03f));
+        Gore gore = Gore.Here;
+        if (gore)
+        {
+            // On the outside of each piece, not buried in it
+            float s = index == Left ? -1f : 1f;
+            Transform chest = pieces[Chest].body.transform, part = piece.body.transform;
+            if (index == Head)
+            {
+                Wound(gore.neck, part, new Vector3(0f, -0.268f, -0.074f), new Vector3(0f, -1f, -0.1f), 0.1f, 2.5f, 0.5f);
+                Wound(gore.stump, chest, new Vector3(0f, 0.262f, -0.01f), Vector3.up, 0.098f, 7f, 1.5f).neck = true;
+            }
+            else
+            {
+                Wound(gore.stump, part, new Vector3(0f, 0f, -0.01f), Vector3.back, 0.066f, 3f, 0.6f);
+                Wound(gore.stump, chest, new Vector3(0.212f * s, 0.12f, 0f), new Vector3(s, 0.1f, 0f), 0.078f, 5.5f, 1f);
+            }
+            gore.Burst(at, away, size, index == Head ? 9 : 7);
+            Wet(index == Head ? 0.55f : 0.42f);
+            if (!open && !(Attached(Left) && Attached(Right)) && (index == Head || !(Attached(Left) || Attached(Right)))) Open(gore);
+        }
         Sounds.At(snap, at);
         if (alive) Sounds.At(index == Head ? gurgle ??= Synth.Make("Gurgle", 0.2f, t => 0f) : scream ??= Synth.Make("Squeal", 0.2f, t => 0f), at);
     }
 
-    void Wound(Transform on, Vector3 place, Vector3 out_, int index)
+    /// <summary>The fur soaks up more and more.</summary>
+    void Wet(float by)
     {
-        Transform stump = Gore("Stump", model.stump, on);
-        stump.localPosition = place * size;
-        stump.localRotation = Quaternion.LookRotation(out_, Mathf.Abs(out_.y) > 0.9f ? Vector3.forward : Vector3.up);
-        stump.localScale = Vector3.one * ((index == Head ? 0.088f : 0.064f) * size);
-        wounds.Add((stump, Time.time + 3.5f));
+        soaked = Mathf.Clamp01(soaked + by);
+        skin.SetFloat("_Blood", soaked * 0.33f); // a little everywhere, most of it round the wounds
     }
 
-    void Bleed(Vector3 at, Vector3 speed, float radius)
+    Cut Wound(Mesh mesh, Transform on, Vector3 place, Vector3 out_, float wide, float seconds, float strong)
     {
-        if (drips.Count < MostDrops) { drips.Add(Gore("Blood", model.drop, transform)); dripSpeed.Add(speed); }
-        int i = nextDrop++ % MostDrops;
-        drips[i].GetComponent<MeshFilter>().sharedMesh = model.drop;
-        drips[i].SetPositionAndRotation(at, Quaternion.LookRotation(speed));
-        drips[i].localScale = new Vector3(1f, 1f, 1.7f) * (radius * size);
-        dripSpeed[i] = speed;
+        var look = new GameObject("Wound", typeof(MeshFilter), typeof(MeshRenderer)).transform;
+        look.SetParent(on, false);
+        look.localPosition = place * size;
+        look.localRotation = Quaternion.LookRotation(out_, Mathf.Abs(out_.y) > 0.9f ? Vector3.back : Vector3.up);
+        look.localScale = Vector3.one * (wide * size);
+        look.GetComponent<MeshFilter>().sharedMesh = mesh;
+        look.GetComponent<Renderer>().sharedMaterial = Gore.Here.material;
+        // Strings of flesh that didn't let go cleanly
+        for (int i = 0; i < 3; i++)
+        {
+            Vector2 side = Random.insideUnitCircle * 0.6f;
+            Gore.Here.Hang(look, new Vector3(side.x, side.y, 0.15f), look.forward, Random.Range(0.07f, 0.17f) * size, 4, Random.Range(0.004f, 0.0085f) * size, false);
+        }
+        var cut = new Cut { from = look, began = Time.time, ends = Time.time + seconds, strong = strong };
+        wounds.Add(cut);
+        return cut;
     }
 
-    Transform Gore(string name, Mesh mesh, Transform on)
+    // Torn so badly that the belly gives way
+    void Open(Gore gore)
     {
-        var part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer)).transform;
-        part.SetParent(on, false);
-        part.GetComponent<MeshFilter>().sharedMesh = mesh;
-        part.GetComponent<Renderer>().sharedMaterial = model.fur; // one material for all of it, so it is quick to draw
-        return part;
+        open = true;
+        Transform chest = pieces[Chest].body.transform;
+        Transform hole = Wound(gore.gash, chest, new Vector3(0f, -0.06f, 0.178f), new Vector3(0f, -0.12f, 1f), 0.083f, 5f, 0.35f).from;
+        for (int i = 0; i < 3; i++) gore.Hang(hole, new Vector3(-0.35f + 0.35f * i, -0.1f + 0.12f * (i % 2), 0f), hole.forward, (0.42f + 0.16f * i) * size, 16 + 4 * i, 0.0165f * size, true);
+        gore.Burst(hole.position, hole.forward * 0.6f, size, 4);
+        Wet(0.25f);
+    }
+
+    /// <summary>One of the pieces hit the map.</summary>
+    void Knock(Collision with, Rigidbody part)
+    {
+        float hard = with.relativeVelocity.magnitude;
+        if (soaked < 0.05f || hard < 1.6f || Time.time < nextHit || with.gameObject.layer != 0) return;
+        nextHit = Time.time + 0.12f;
+        ContactPoint at = with.GetContact(0);
+        if (Gore.Here) Gore.Here.Hit(at.point, at.normal, -with.relativeVelocity, size * Mathf.Clamp(hard / 4f, 0.6f, 1.6f));
+        if (hard > 3f) Sounds.At(thump, at.point, Mathf.Clamp01(hard / 9f));
+    }
+
+    static readonly int[] cutNames = { Shader.PropertyToID("_Cut0"), Shader.PropertyToID("_Cut1"), Shader.PropertyToID("_Cut2"), Shader.PropertyToID("_Cut3") };
+
+    class Bump : MonoBehaviour
+    {
+        public Remains owner;
+        void OnCollisionEnter(Collision with) => owner.Knock(with, GetComponent<Rigidbody>());
+    }
+
+    // While it is being pulled, the skin gives before the joint does
+    void Tearing(Gore gore)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            float strain = Strain(i);
+            if (strain < 0.12f) continue;
+            Piece piece = pieces[i];
+            Vector3 at = piece.body.transform.TransformPoint(piece.joint.anchor), away = (piece.body.worldCenterOfMass - pieces[Chest].body.position).normalized;
+            gore.Spray(at + Random.insideUnitSphere * (0.05f * size), away * 0.4f, 1 + (int)(strain * 4f), 0.5f + strain, 0.009f * size);
+            if (soaked < 0.4f) Wet(0.012f + 0.02f * strain);
+            if (Time.time < nextTear) continue;
+            nextTear = Time.time + 0.55f;
+            Sounds.At(tearing ??= Synth.Make("Tearing", 0.3f, t => (Random.value * 2f - 1f) * 0.3f * Mathf.Exp(-t * 6f)), at, 0.5f + 0.5f * strain);
+        }
     }
 
     void FixedUpdate()
@@ -314,35 +371,35 @@ public class Remains : MonoBehaviour
             Sounds.At(struggle ??= Synth.Make("Struggle", 0.2f, t => 0f), PlaceOf(Head), 0.7f);
         }
         if (InHand) age = Mathf.Min(age, life - 12f);
-        if (wounds.Count > 0 && Time.time > nextSpurt)
+        Gore gore = Gore.Here;
+        for (int i = 0, shown = 0; i < wounds.Count && shown < 4; i++)
         {
-            nextSpurt = Time.time + 0.06f;
-            foreach (var (from, ends) in wounds)
-            {
-                float left = ends - Time.time;
-                if (left < 0f || !from) continue;
-                float beat = Mathf.Max(0f, Mathf.Sin(Time.time * 9f)) * left / 3.5f; // in pulses that get weaker
-                Bleed(from.position + from.forward * (0.03f * size), from.forward * (0.3f + 2.2f * beat) + Random.insideUnitSphere * 0.35f, Random.Range(0.008f, 0.018f));
-            }
-            wounds.RemoveAll(w => Time.time > w.ends);
+            Cut cut = wounds[i];
+            if (!cut.from) continue;
+            Vector4 at = cut.from.position;
+            at.w = Mathf.Lerp(0.08f, 0.21f, (Time.time - cut.began) / 5f) * size;
+            skin.SetVector(cutNames[shown++], at);
         }
-        for (int i = 0; i < drips.Count; i++)
+        if (gore && Time.time > nextSpurt)
         {
-            if (dripSpeed[i] == Vector3.zero) continue;
-            Vector3 step = (dripSpeed[i] += Vector3.down * (9.8f * Time.deltaTime)) * Time.deltaTime;
-            if (Physics.Raycast(drips[i].position, step, out RaycastHit hit, step.magnitude + 0.01f, 1, QueryTriggerInteraction.Ignore))
+            nextSpurt = Time.time + 0.05f;
+            Tearing(gore);
+            foreach (Cut cut in wounds)
             {
-                drips[i].GetComponent<MeshFilter>().sharedMesh = model.splash;
-                drips[i].SetPositionAndRotation(hit.point + hit.normal * 0.002f, Quaternion.FromToRotation(Vector3.up, hit.normal) * Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
-                float wide = drips[i].localScale.x * Random.Range(2.2f, 4.5f);
-                drips[i].localScale = new Vector3(wide, 0.02f, wide);
-                dripSpeed[i] = Vector3.zero;
+                float left = (cut.ends - Time.time) / (cut.ends - cut.began);
+                if (left < 0f || !cut.from) continue;
+                // The heart pumps it out in pulses, slower and weaker each time
+                float t = Time.time - cut.began, beat = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(t * Mathf.Lerp(5.5f, 10f, left))), 2f) * left * cut.strong;
+                gore.Spray(cut.from.position + cut.from.forward * (0.03f * size), cut.from.forward * (0.25f + (cut.neck ? 2.7f : 2f) * beat), beat > 0.25f ? 3 : 1, 0.22f + 0.3f * beat, (0.0048f + 0.0035f * beat) * size);
             }
-            else drips[i].SetPositionAndRotation(drips[i].position + step, Quaternion.LookRotation(step));
+        }
+        if (gore && Time.time > nextPool)
+        {
+            nextPool = Time.time + 0.2f;
+            foreach (Cut cut in wounds) if (cut.from && Time.time < cut.ends + 9f) gore.Feed(cut.from.position + Vector3.up * 0.1f, 0.02f * cut.strong * size, 0.62f * size);
         }
         if (age < life) return;
-        // Sinks away at the end, and the floor dries up
-        foreach (Transform drip in drips) drip.localScale *= 1f - Mathf.Min(1f, Time.deltaTime * 1.5f);
+        // Sinks away at the end. The blood stays
         foreach (Piece piece in pieces) { piece.body.isKinematic = true; piece.body.transform.position += Vector3.down * (Time.deltaTime * 0.25f); }
         if (age > life + 2.5f) Destroy(gameObject);
     }
