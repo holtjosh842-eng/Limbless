@@ -104,6 +104,11 @@ public static class SoundBaker
         Set("Struggle", 0.15f, new[] { L("c1_hurt_03", 1f) }, new[] { L("c1_hurt_04", 1f, 1.1f) }, new[] { L("c2_human_03", 1f, 1.2f) }, new[] { L("c2_human_07", 1f, 1.2f) }, new[] { L("c1_grunt_04", 1f, 1.1f) });
         Set("Gurgle", 0.15f, new[] { L("c1_burble_01", 1f, 0.8f) }, new[] { L("c1_burble_02", 1f, 0.75f) });
 
+        // ---- Coins ----
+        Set("Coin", 0.16f, new[] { L("s1_bell_02", 1f, 1.3f), L("s1_key_open_01", 0.3f, 1.6f) }, new[] { L("s1_bell_02", 1f, 1.45f), L("s1_key_open_02", 0.3f, 1.6f) });
+        Set("Buy", 0.22f, new[] { L("wm_lock_open_01", 0.7f, 1.1f, 0f, 0f, 0f, 0.4f), L("s1_bell_01", 1f, 1f, 0.12f), L("s1_bell_02", 0.7f, 1.5f, 0.3f) });
+        Set("Nope", 0.2f, new[] { L("s1_spring_02", 1f, 0.8f) });
+
         // ---- The hunt ----
         Set("Grab", 0.18f, new[] { L("wm_lock_open_01", 0.8f, 1.2f, 0f, 0f, 0f, 0.4f), L("s2_metal_hit_01", 0.5f, 1.5f) });
         Set("Placed", 0.28f, new[] { L("wm_metal_close_01", 1f, 0.8f), L("s1_slam_04", 0.8f, 0.7f, 0.05f), L("s1_gong_02", 0.35f, 1.2f, 0.08f) });

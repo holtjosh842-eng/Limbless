@@ -345,8 +345,8 @@ public static class GorillaShapes
 
     // ---- Hats: one for each place in the room, so friends can tell each other apart ----
 
-    public const int Hats = 8;
-    static readonly Color Orange = Paint("#F2641A"), Chalk = Paint("#EFEDE4"), Tin = Paint("#8F99A0"), Clay = Paint("#B5562F"), Sprout = Paint("#4FA53A"), Gold = Paint("#EBB52B"), Wool = Paint("#C42B4B"), Wool2 = Paint("#F0D9A8"), Hard = Paint("#F0C419"), Shade = Paint("#E8CFA0"), Sky = Paint("#2F7BD9");
+    public const int Hats = 16;
+    static readonly Color Orange = Paint("#F2641A"), Chalk = Paint("#EFEDE4"), Tin = Paint("#8F99A0"), Clay = Paint("#B5562F"), Sprout = Paint("#4FA53A"), Gold = Paint("#EBB52B"), Wool = Paint("#C42B4B"), Wool2 = Paint("#F0D9A8"), Hard = Paint("#F0C419"), Shade = Paint("#E8CFA0"), Sky = Paint("#2F7BD9"), Bone = Paint("#E9DDBF"), Night = Paint("#3A2A78"), Duck = Paint("#F7C61D"), Icing = Paint("#F3A8C4"), Sponge = Paint("#9A6236"), Wooden = Paint("#A9713B");
 
     /// <summary>In the same place as the head: zero is between the eyes.</summary>
     public static Mesh Hat(int which) => Get("Hat " + which, kit =>
@@ -391,12 +391,107 @@ public static class GorillaShapes
                 Turned(on, t => t < -0.045f || t > 0.115f ? Wool : Shade, 0f, (0.19f, -0.06f), (0.187f, -0.045f), (0.186f, -0.0449f), (0.112f, 0.115f), (0.111f, 0.1151f), (0.106f, 0.13f), (0.05f, 0.131f), (0f, 0.128f));
                 kit.Lathe(on + V(0, 0.12f, 0), on + V(0, 0.165f, 0), 8, t => Gold, 0f, (0.01f, 0f), (0.014f, 0.6f), (0.01f, 1f), (0f, 1.05f));
                 break;
+            case 8: // a sink plunger, stuck fast
+                Turned(on, t => Wool, 0f, (0.108f, 0.005f), (0.114f, 0.012f), (0.112f, 0.03f), (0.09f, 0.075f), (0.045f, 0.1f), (0.026f, 0.115f), (0.024f, 0.14f), (0f, 0.142f));
+                kit.Lathe(on + V(0, 0.13f, 0), on + V(0.02f, 0.4f, -0.015f), 10, t => Wooden, 0f, (0.013f, 0f), (0.013f, 0.96f), (0.008f, 1f), (0f, 1f));
+                break;
+            case 9: // a toaster, with toast
+                kit.Box(on + V(0, 0.075f, 0), Quaternion.identity, V(0.27f, 0.15f, 0.17f), Tin);
+                kit.Box(on + V(0, 0.005f, 0), Quaternion.identity, V(0.28f, 0.02f, 0.18f), Black);
+                foreach (float z in new[] { -0.035f, 0.035f })
+                {
+                    kit.Box(on + V(0, 0.151f, z), Quaternion.identity, V(0.2f, 0.004f, 0.034f), Black);
+                    kit.Box(on + V(0, 0.17f + z * 0.3f, z), Quaternion.Euler(0, 0, z * 60f), V(0.15f, 0.09f, 0.022f), Wooden);
+                    kit.Box(on + V(0, 0.17f + z * 0.3f, z), Quaternion.Euler(0, 0, z * 60f), V(0.125f, 0.07f, 0.0235f), Bone);
+                }
+                kit.Box(on + V(0.142f, 0.095f, 0), Quaternion.identity, V(0.022f, 0.018f, 0.04f), Black);
+                kit.Ball(on + V(-0.09f, 0.045f, 0.087f), V(0.014f, 0.014f, 0.006f), Wool, 10, 0.6f);
+                break;
+            case 10: // a rubber duck
+                kit.Skin(p =>
+                {
+                    p -= on;
+                    float d = Egg(p, V(0, 0.07f, -0.01f), V(0.1f, 0.075f, 0.125f));
+                    d = Join(d, Stick(p, V(0, 0.09f, -0.1f), V(0, 0.15f, -0.155f), 0.045f, 0.016f), 0.05f);
+                    d = Join(d, Egg(V(Mathf.Abs(p.x), p.y, p.z), V(0.088f, 0.085f, -0.025f), V(0.026f, 0.04f, 0.07f)), 0.015f);
+                    return Join(d, Egg(p, V(0, 0.175f, 0.06f), V(0.066f, 0.064f, 0.064f)), 0.025f);
+                }, p => Duck, on + V(-0.15f, -0.03f, -0.2f), on + V(0.15f, 0.27f, 0.16f), 0.012f, 0f);
+                kit.Ball(on + V(0, 0.162f, 0.13f), V(0.034f, 0.01f, 0.03f), Orange, 12);
+                for (int s = -1; s <= 1; s += 2) kit.Ball(on + V(0.032f * s, 0.192f, 0.112f), V(0.011f, 0.013f, 0.009f), Black, 10);
+                break;
+            case 11: // a wizard's hat, bent at the top
+                Turned(on, t => t > 0.035f && t < 0.06f ? Gold : Night, 0f, (0.2f, 0.005f), (0.205f, 0.012f), (0.118f, 0.028f), (0.112f, 0.0351f), (0.108f, 0.0599f), (0.106f, 0.0601f), (0.08f, 0.15f), (0.056f, 0.23f));
+                kit.Lathe(on + V(0, 0.225f, 0), on + V(0.045f, 0.33f, -0.03f), 16, t => Night, 0f, (0.057f, 0f), (0.03f, 0.6f), (0.008f, 1f), (0f, 1.02f));
+                for (int i = 0; i < 9; i++) { float a = i * 2.4f, h = 0.08f + i * 0.017f; kit.Ball(on + Quaternion.Euler(0, a * Mathf.Rad2Deg, 0) * V(0, h, 0.104f - (h - 0.06f) * 0.3f), Vector3.one * (i % 3 == 0 ? 0.011f : 0.007f), Gold, 8, 0.7f); }
+                break;
+            case 12: // a horned helmet
+                Turned(on, t => t < 0.03f ? Gold : Iron, 0f, (0.13f, -0.025f), (0.137f, -0.015f), (0.137f, 0.02f), (0.129f, 0.0299f), (0.124f, 0.0301f), (0.112f, 0.07f), (0.08f, 0.1f), (0.04f, 0.115f), (0f, 0.119f));
+                kit.Box(on + V(0, 0.055f, 0), Quaternion.identity, V(0.02f, 0.135f, 0.235f), Gold);
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Vector3[] horn = { V(0.115f * s, 0.05f, 0), V(0.185f * s, 0.065f, 0), V(0.23f * s, 0.12f, 0), V(0.225f * s, 0.2f, 0) };
+                    float[] wide = { 0.034f, 0.029f, 0.02f, 0.003f };
+                    for (int i = 0; i < 3; i++) kit.Skin(p => Stick(p - on, horn[i], horn[i + 1], wide[i], wide[i + 1]), p => Color.Lerp(Bone, Sponge, Mathf.InverseLerp(0.13f, 0.21f, p.y - on.y)), on + Vector3.Min(horn[i], horn[i + 1]) - Vector3.one * 0.045f, on + Vector3.Max(horn[i], horn[i + 1]) + Vector3.one * 0.045f, 0.0095f, 0f);
+                }
+                break;
+            case 13: // a birthday cake, candles lit
+                Turned(on, t => t < 0.012f ? Chalk : (t > 0.045f && t < 0.06f) ? Chalk : t > 0.09f ? Icing : Sponge, 0f, (0.16f, 0f), (0.163f, 0.006f), (0.16f, 0.0119f), (0.128f, 0.0121f), (0.128f, 0.0449f), (0.131f, 0.0451f), (0.131f, 0.0599f), (0.128f, 0.0601f), (0.128f, 0.0899f), (0.134f, 0.0901f), (0.133f, 0.108f), (0.12f, 0.116f), (0f, 0.118f));
+                for (int i = 0; i < 12; i++) kit.Ball(on + Quaternion.Euler(0, i * 30f, 0) * V(0, 0.088f - (i % 3) * 0.008f, 0.131f), V(0.018f, 0.022f + (i % 3) * 0.006f, 0.008f), Icing, 8);
+                for (int i = 0; i < 6; i++)
+                {
+                    Vector3 foot = on + (i == 5 ? V(0, 0.115f, 0) : Quaternion.Euler(0, i * 72f, 0) * V(0, 0.115f, 0.075f));
+                    Color wax = i % 3 == 0 ? Sky : i % 3 == 1 ? Wool : Sprout;
+                    kit.Lathe(foot, foot + Vector3.up * 0.065f, 8, t => wax, 0f, (0.0075f, 0f), (0.0075f, 1f), (0f, 1f));
+                    kit.Ball(foot + Vector3.up * 0.082f, V(0.0075f, 0.015f, 0.0075f), Paint("#FFB030"), 8, 1f);
+                }
+                break;
+            case 14: // a flying saucer that landed badly
+                {
+                    Quaternion lean = Quaternion.Euler(7f, 0, -9f);
+                    Vector3 up = lean * Vector3.up, mid = on + V(0, 0.045f, 0);
+                    kit.Lathe(mid - up * 0.05f, mid + up * 0.05f, 26, t => t > 0.47f && t < 0.6f ? Iron : Tin, 0f, (0f, 0f), (0.09f, 0f), (0.205f, 0.42f), (0.212f, 0.5f), (0.205f, 0.58f), (0.1f, 0.95f), (0f, 1f));
+                    kit.Lathe(mid + up * 0.035f, mid + up * 0.125f, 18, t => Paint("#63E8C8"), 0f, (0.085f, 0f), (0.08f, 0.4f), (0.055f, 0.8f), (0.025f, 0.97f), (0f, 1f));
+                    for (int i = 0; i < 10; i++) kit.Ball(mid + lean * Quaternion.Euler(0, i * 36f, 0) * V(0, 0.018f, 0.168f), Vector3.one * 0.014f, i % 2 == 0 ? Paint("#FF4A3A") : Paint("#5CFF7A"), 8, 1f);
+                }
+                break;
+            case 15: // a crown, and this one is real
+                Turned(on, t => t < 0.012f || t > 0.05f ? Gold * 1.15f : Gold, 0f, (0.122f, -0.03f), (0.136f, -0.025f), (0.136f, 0.0119f), (0.128f, 0.0121f), (0.128f, 0.0499f), (0.135f, 0.0501f), (0.133f, 0.065f), (0.12f, 0.066f), (0.118f, 0.04f));
+                Turned(on, t => Paint("#7A1030"), 0.8f, (0.117f, 0.03f), (0.112f, 0.08f), (0.085f, 0.115f), (0.04f, 0.13f), (0f, 0.132f));
+                for (int i = 0; i < 8; i++)
+                {
+                    Quaternion q = Quaternion.Euler(0, i * 45f, 0);
+                    kit.Lathe(on + q * V(0, 0.055f, 0.128f), on + q * V(0, 0.14f, 0.14f), 6, t => Gold, 0f, (0.03f, 0f), (0.02f, 0.45f), (0.006f, 1f), (0f, 1f));
+                    kit.Ball(on + q * V(0, 0.148f, 0.141f), Vector3.one * 0.0135f, i % 2 == 0 ? Chalk : Wool, 10);
+                    kit.Ball(on + q * V(0, 0.031f, 0.129f), V(0.013f, 0.013f, 0.007f), i % 3 == 0 ? Wool : i % 3 == 1 ? Sky : Sprout, 10, 0.25f);
+                }
+                for (int i = 0; i < 2; i++) for (int k = -4; k < 4; k++)
+                {
+                    Vector3 Arch(int n) => on + Quaternion.Euler(0, i * 90f, 0) * V(0, 0.06f + 0.125f * Mathf.Cos(n / 4f * Mathf.PI / 2f), 0.125f * Mathf.Sin(n / 4f * Mathf.PI / 2f));
+                    kit.Lathe(Arch(k), Arch(k + 1), 7, t => Gold, 0f, (0f, -0.1f), (0.009f, 0f), (0.009f, 1f), (0f, 1.1f));
+                }
+                kit.Ball(on + V(0, 0.2f, 0), Vector3.one * 0.02f, Gold, 12);
+                break;
             default: // a cap with a propeller
                 Turned(on, t => t > 0.06f ? Gold : t > 0.02f ? Sky : Wool, 0f, (0.126f, -0.02f), (0.127f, 0.02f), (0.126f, 0.0201f), (0.112f, 0.06f), (0.111f, 0.0601f), (0.085f, 0.09f), (0.045f, 0.107f), (0f, 0.112f));
                 kit.Ball(on + V(0, -0.012f, 0.13f), V(0.085f, 0.01f, 0.07f), Sky, 14);
                 kit.Lathe(on + V(0, 0.1f, 0), on + V(0, 0.15f, 0), 7, t => Tin, 0f, (0.007f, 0f), (0.007f, 1f), (0f, 1.05f));
                 kit.Ball(on + V(0.06f, 0.148f, 0), V(0.062f, 0.006f, 0.02f), Wool, 10); kit.Ball(on + V(-0.06f, 0.148f, 0), V(0.062f, 0.006f, 0.02f), Sprout, 10);
                 break;
+        }
+    });
+
+    /// <summary>A gold coin with a monkey's face on it, standing up.</summary>
+    public static Mesh Coin => Get("Coin", kit =>
+    {
+        Color edge = Paint("#FFB01E"), face = Paint("#FFE27A");
+        kit.Lathe(V(0, 0, -0.012f), V(0, 0, 0.012f), 22, t => edge, 0f, (0f, 0f), (0.095f, 0f), (0.105f, 0.12f), (0.105f, 0.88f), (0.095f, 1f), (0f, 1f));
+        for (int s = -1; s <= 1; s += 2)
+        {
+            kit.Ball(V(0, -0.012f, 0.012f * s), V(0.05f, 0.044f, 0.007f), face, 16, 0.25f);
+            kit.Ball(V(0, 0.022f, 0.012f * s), V(0.042f, 0.036f, 0.007f), face, 16, 0.25f);
+            foreach (float x in new[] { -0.05f, 0.05f }) kit.Ball(V(x, 0.016f, 0.012f * s), V(0.017f, 0.02f, 0.006f), face, 10, 0.25f);
+            foreach (float x in new[] { -0.016f, 0.016f }) kit.Ball(V(x, 0.022f, 0.0185f * s), V(0.0075f, 0.01f, 0.003f), edge * 0.4f, 8);
+            kit.Ball(V(0, -0.026f, 0.0185f * s), V(0.026f, 0.006f, 0.003f), edge * 0.4f, 10);
         }
     });
 

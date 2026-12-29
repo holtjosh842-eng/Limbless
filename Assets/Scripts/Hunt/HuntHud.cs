@@ -16,6 +16,40 @@ public class HuntHud : MonoBehaviour
     {
         banner.gameObject.SetActive(false);
         wristPlate.gameObject.SetActive(false);
+        Wallet.Earned += Pop;
+        pop = new GameObject("Coins Earned").AddComponent<TextMesh>();
+        pop.font = wrist.font;
+        pop.GetComponent<Renderer>().sharedMaterial = wrist.GetComponent<Renderer>().sharedMaterial;
+        pop.anchor = TextAnchor.LowerCenter;
+        pop.alignment = TextAlignment.Center;
+        pop.characterSize = 0.012f;
+        pop.color = new Color(1f, 0.82f, 0.25f);
+        pop.gameObject.SetActive(false);
+    }
+
+    void OnDestroy() => Wallet.Earned -= Pop;
+
+    TextMesh pop;
+    float popUntil;
+    int popSum;
+
+    // Rises off your left hand. Several quick ones add up.
+    void Pop(int many, string why)
+    {
+        popSum = Time.time < popUntil ? popSum + many : many;
+        popUntil = Time.time + 1.8f;
+        pop.text = "+" + popSum + (popSum == 1 ? " COIN" : " COINS") + (why != "" ? "\n" + why : "");
+        pop.gameObject.SetActive(true);
+    }
+
+    void LateUpdate()
+    {
+        if (!pop || !pop.gameObject.activeSelf) return;
+        float left = popUntil - Time.time;
+        if (left <= 0f) { pop.gameObject.SetActive(false); return; }
+        Vector3 at = body.left.visual.position + Vector3.up * (0.16f + (1.8f - left) * 0.05f), to = at - body.head.position;
+        pop.transform.SetPositionAndRotation(at, Quaternion.LookRotation(to.sqrMagnitude > 0.001f ? to : Vector3.forward));
+        pop.transform.localScale = Vector3.one * Mathf.Min(1f, left * 4f);
     }
 
     /// <summary>Shows a message in front of the player. It stays where it appears, because text stuck to your face feels awful.</summary>

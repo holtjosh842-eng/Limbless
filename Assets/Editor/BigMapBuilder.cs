@@ -115,6 +115,7 @@ public static partial class StaffFloorBuilder
             one.travelSpeed = 4f;
         }
         foreach (Runner worker in Object.FindObjectsByType<Runner>()) worker.jogSpeed = 3.3f; // further to go
+        HatShopParts();
         Shutters();
         place.spots = Spots.Concat(OuterSpots).ToArray();
         Moods();
@@ -663,6 +664,7 @@ public static partial class StaffFloorBuilder
         Words("LONG HALL", new Vector3(-11.98f, 3.25f, 0), -90, 0.03f, hazard.gamma); Words("YELLOW ROOMS", new Vector3(0, 3.25f, -11.98f), 180, 0.03f, hazard.gamma);
         Words("CHAIR ROOM", new Vector3(0, 7.5f, 19.97f), 0, 0.05f, hazard.gamma); Words("COLD STORE", new Vector3(19.97f, 7.35f, 2.2f), 90, 0.05f, hazard.gamma); Words("LONG HALL", new Vector3(-19.97f, 7.5f, 0), -90, 0.05f, hazard.gamma);
         BoardCase();
+        HatStall();
         // The hanging sign
         kit.Box("metal", new Vector3(0, 5.75f, 12.2f), Quaternion.identity, new Vector3(8.4f, 2.3f, 0.2f), tar * 2f, true, 0.06f);
         foreach (float y in new[] { 4.56f, 6.94f }) kit.Box("metal", new Vector3(0, y, 12.15f), Quaternion.identity, new Vector3(8.5f, 0.12f, 0.34f), hazard, false);

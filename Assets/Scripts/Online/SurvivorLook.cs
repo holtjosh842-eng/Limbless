@@ -9,7 +9,7 @@ public class SurvivorLook : RodBody
     [Tooltip("1 is a player. Workers are bigger.")] public float size = 1f;
     [Tooltip("This is you or your reflection, so it wears your colour.")] public bool me;
     [Tooltip("Set for workers, who can lie down. Otherwise the body hangs straight down from the head.")] public Transform spine;
-    [Tooltip("One for each place in the room.")] public Mesh[] hats;
+    [Tooltip("In the same order as the wallet.")] public Mesh[] hats;
     public Font letters;
     public Material lettersInk;
     public Color alone = new Color(0.50f, 0.20f, 0.90f);
@@ -157,7 +157,7 @@ public class SurvivorLook : RodBody
         if (me)
         {
             colour = NetPlayer.Mine ? NetPlayer.Mine.Colour : alone;
-            hat = NetPlayer.Mine ? NetPlayer.Mine.slot.Value : 0;
+            hat = Wallet.Hat;
         }
         mine.SetColor("_BaseColor", Dirty(colour));
 

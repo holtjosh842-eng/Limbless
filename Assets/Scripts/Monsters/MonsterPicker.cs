@@ -51,6 +51,7 @@ public class MonsterPicker : MonoBehaviour
     public void Caught()
     {
         Catches++;
+        if (Hunt.On) Wallet.Earn(10, "CAUGHT ONE");
         Monster.Buzz(XRNode.LeftHand, 1f, 0.15f);
         Monster.Buzz(XRNode.RightHand, 1f, 0.15f);
         WriteSign();

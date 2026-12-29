@@ -424,7 +424,7 @@ public class Hunt : MonoBehaviour
     }
 
     /// <summary>Hats stay on in infection rounds, so you can see who it was. -1 is none.</summary>
-    public int HatOf(NetPlayer person) => Infection ? person.slot.Value : -1;
+    public int HatOf(NetPlayer person) => Infection ? person.hat.Value : -1;
 
     // ---- The saw: no holding, straight to pieces ----
 
@@ -923,6 +923,11 @@ public class Hunt : MonoBehaviour
             bool survivorsWon = s.result == HuntResult.Escaped || s.result == HuntResult.Lasted || s.result == HuntResult.MonsterLeft;
             bool good = role == Role.Escaped || (survivorsWon && role == Role.Survivor && (s.result == HuntResult.MonsterLeft || s.result == HuntResult.Lasted)) || (!survivorsWon && (role == Role.Monster || role == Role.Scrap));
             voice.PlayOneShot(Sounds.Any(good ? win : lose));
+            if (role != Role.None)
+            {
+                bool lasted = role == Role.Escaped || (role == Role.Survivor && s.result == HuntResult.Lasted), won = role == Role.Monster && good;
+                Wallet.Earn(10 + (lasted ? 30 : won ? 20 : 0), lasted ? "SURVIVED" : won ? "MONSTERS WIN" : "PLAYED");
+            }
             hud.Say((role == Role.Escaped ? "YOU GOT OUT!\n" : "") + Result(s) + (role == Role.Survivor && s.result == HuntResult.Escaped ? "\nyou missed the lift" : ""), overTime - 2f);
             if (role == Role.Caught) GoTo(StartSpot(0));
         }
@@ -949,6 +954,7 @@ public class Hunt : MonoBehaviour
         for (int i = 0; i < 3; i++)
         {
             if (s[i].state == seen[i].state || s.round != seen.round) continue;
+            if (s[i].state == CoreState.Placed && seen[i].state == CoreState.Held && seen[i].holder == MyId && s.round == seen.round) Wallet.Earn(15, "CORE");
             if (s[i].state == CoreState.Placed) voice.PlayOneShot(Sounds.Any(placed));
             else if (s[i].state == CoreState.Held) Sounds.At(grab, cores[i].position);
         }

@@ -34,7 +34,7 @@ public class Runner : MonoBehaviour
     {
         All.Add(this);
         int n = All.Count;
-        look.hat = n;
+        if (look.hat < 0) look.hat = (Random.Range(0, 4) * 4 + n) % Wallet.Hats.Length; // never two the same
         look.title = SurvivorLook.NameOf(n);
         look.colour = colours[(n - 1) % colours.Length];
     }

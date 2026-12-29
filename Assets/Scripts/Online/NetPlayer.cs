@@ -36,6 +36,9 @@ public class NetPlayer : NetworkBehaviour
     /// <summary>Tells the others which voice belongs to this body. A random number, not a name.</summary>
     public readonly NetworkVariable<FixedString64Bytes> voiceId = new NetworkVariable<FixedString64Bytes>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
+    /// <summary>The hat this person chose, or -1.</summary>
+    public readonly NetworkVariable<int> hat = new NetworkVariable<int>(-1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
     static readonly Color[] colours =
     {
         new Color(0.50f, 0.20f, 0.90f), new Color(0.06f, 0.62f, 0.14f), new Color(0.95f, 0.42f, 0.08f), new Color(0.10f, 0.38f, 0.92f),
@@ -109,6 +112,8 @@ public class NetPlayer : NetworkBehaviour
         left.SetPositionAndRotation(Rig.left.visual.position, Rig.left.visual.rotation);
         right.SetPositionAndRotation(Rig.right.visual.position, Rig.right.visual.rotation);
 
+        if (hat.Value != Wallet.Hat) hat.Value = Wallet.Hat;
+
         Monster me = picker.Current;
         monster.Value = System.Array.IndexOf(picker.monsters, me);
         ready.Value = me && me.look && me.look.power > 0.5f;
@@ -177,7 +182,7 @@ public class NetPlayer : NetworkBehaviour
         int body = monster.Value;
         survivor.gameObject.SetActive(known && body < 0 && role.Value != Role.Held); // held: only the limp body shows
         survivor.colour = Colour;
-        survivor.hat = slot.Value;
+        survivor.hat = hat.Value;
         survivor.title = SurvivorLook.NameOf(slot.Value);
         for (int i = 0; i < looks.Length; i++) looks[i].gameObject.SetActive(known && i == body);
         if (body < 0) return;
@@ -273,7 +278,7 @@ public class NetPlayer : NetworkBehaviour
     void TakenRpc(int by, bool leftHand, Vector3 at, Quaternion turn, Vector3 leftAt, Quaternion leftTurn, Vector3 rightAt, Quaternion rightTurn)
     {
         if (!Hunt.Here) return;
-        survivor.hat = slot.Value;
+        survivor.hat = hat.Value;
         Remains.Drop(survivor, (int)OwnerClientId, new Remains.Pose { head = at, headTurn = turn, left = leftAt, leftTurn = leftTurn, right = rightAt, rightTurn = rightTurn }, survivor.size, Colour);
         Hunt.Here.Taken((int)OwnerClientId, by, leftHand);
     }
@@ -285,7 +290,7 @@ public class NetPlayer : NetworkBehaviour
     void SlicedRpc(byte first, byte second, Vector3 at, Quaternion turn, Vector3 leftAt, Quaternion leftTurn, Vector3 rightAt, Quaternion rightTurn)
     {
         if (!Hunt.Here) return;
-        survivor.hat = slot.Value;
+        survivor.hat = hat.Value;
         Remains.Drop(survivor, (int)OwnerClientId, new Remains.Pose { head = at, headTurn = turn, left = leftAt, leftTurn = leftTurn, right = rightAt, rightTurn = rightTurn }, survivor.size, Colour);
         Hunt.Here.Sliced((int)OwnerClientId, first, second);
         if (!IsOwner) return;
